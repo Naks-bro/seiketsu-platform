@@ -7,15 +7,22 @@ import { slugify } from "@seiketsu/core/menu-parse";
 /** An optional whole number, e.g. kcal or grams. Decimals like 32.5 are rounded rather than rejected. */
 const optInt = (max: number) =>
   z
-    .union([z.literal(""), z.null(), z.coerce.number({ message: "Enter a number" }).min(0, "Can't be negative").max(max, `Can be at most ${max}`)])
-    .transform((v) => (v === "" || v === null ? null : Math.round(v)));
+    .preprocess(
+      (v) => (v === "" || v == null ? null : typeof v === "string" ? Number(v.trim()) : v),
+      z.number({ message: "Enter a number" }).min(0, "Can't be negative").max(max, `Can be at most ${max}`).nullable(),
+    )
+    .transform((v) => (v === null ? null : Math.round(v)));
 
 export const variantInput = z.object({
   id: z.string().uuid().optional(),
   label: z.string().trim().max(40).transform((v) => v || null),
   portionAmount: optInt(5000),
   portionUnit: z.enum(["g", "ml", ""]).transform((v) => v || null),
-  priceRupees: z.coerce.number({ message: "Enter a price" }).min(0, "Can't be negative").max(100_000, "Price is too high"),
+  // An empty box is an error, not ₹0: a dish must never go on sale free by accident.
+  priceRupees: z.preprocess(
+    (v) => (v === "" || v == null ? undefined : typeof v === "string" ? Number(v.trim()) : v),
+    z.number({ message: "Enter a price" }).min(0, "Can't be negative").max(100_000, "Price is too high"),
+  ),
   kcal: optInt(5000),
   proteinG: optInt(500),
   carbsG: optInt(500),

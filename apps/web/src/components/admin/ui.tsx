@@ -1,5 +1,6 @@
 /** Small shared building blocks for staff screens, so forms and panels look the same everywhere. */
-export const field = "w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus-visible:border-berry focus-visible:ring-2 focus-visible:ring-berry/20";
+export const field =
+  "w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus-visible:border-berry focus-visible:ring-2 focus-visible:ring-berry/20 aria-[invalid=true]:border-nonveg! aria-[invalid=true]:bg-nonveg/5 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-nonveg/15";
 export const panel = "rounded-2xl border border-line bg-white p-5";
 export const btnPrimary =
   "inline-flex min-h-10 items-center justify-center rounded-full bg-berry px-5 py-2 text-sm font-semibold text-cream hover:bg-berry-deep disabled:cursor-not-allowed disabled:opacity-60";
