@@ -4,15 +4,18 @@ import { z } from "zod";
 import { addonGroups, getDb, menuItemAddonGroups, menuItems, menuItemVariants, menuImages, outletMenuItems } from "@seiketsu/db";
 import { slugify } from "@seiketsu/core/menu-parse";
 
+/** An optional whole number, e.g. kcal or grams. Decimals like 32.5 are rounded rather than rejected. */
 const optInt = (max: number) =>
-  z.union([z.literal(""), z.null(), z.coerce.number().int().min(0).max(max)]).transform((v) => (v === "" || v === null ? null : v));
+  z
+    .union([z.literal(""), z.null(), z.coerce.number({ message: "Enter a number" }).min(0, "Can't be negative").max(max, `Can be at most ${max}`)])
+    .transform((v) => (v === "" || v === null ? null : Math.round(v)));
 
 export const variantInput = z.object({
   id: z.string().uuid().optional(),
   label: z.string().trim().max(40).transform((v) => v || null),
   portionAmount: optInt(5000),
   portionUnit: z.enum(["g", "ml", ""]).transform((v) => v || null),
-  priceRupees: z.coerce.number({ message: "Enter a price" }).min(0).max(100_000),
+  priceRupees: z.coerce.number({ message: "Enter a price" }).min(0, "Can't be negative").max(100_000, "Price is too high"),
   kcal: optInt(5000),
   proteinG: optInt(500),
   carbsG: optInt(500),
@@ -30,7 +33,8 @@ export const itemInput = z.object({
   imageUrl: z
     .string()
     .trim()
-    .regex(/^(\/api\/images\/[0-9a-f-]{36}|https:\/\/\S+)?$/, "Photo link is not valid")
+    // An uploaded photo, one of the site's own dish photos (/menu/…), or an https link.
+    .regex(/^(\/api\/images\/[0-9a-f-]{36}|\/menu\/[a-z0-9-]+\.(webp|jpe?g|png)|https:\/\/\S+)?$/, "Photo link is not valid")
     .transform((v) => v || null),
   offersExtras: z.boolean(),
   showOnMenu: z.boolean(),

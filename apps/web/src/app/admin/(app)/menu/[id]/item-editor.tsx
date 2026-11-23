@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { archiveMenuItemAction, saveMenuItemAction } from "../../../menu-actions";
 import { btnGhost, btnPrimary, field, panel } from "@/components/admin/ui";
 
@@ -57,6 +57,8 @@ export function ItemEditor({ item, categories }: { item: EditorItem; categories:
   const [form, setForm] = useState(item);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
+  const [problems, setProblems] = useState<string[]>([]);
+  const alertRef = useRef<HTMLDivElement>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [pending, start] = useTransition();
@@ -88,6 +90,7 @@ export function ItemEditor({ item, categories }: { item: EditorItem; categories:
     e.preventDefault();
     setErrors({});
     setMessage(null);
+    setProblems([]);
     start(async () => {
       const r = await saveMenuItemAction({ ...form, reviewNotes: undefined });
       if (r.ok) {
@@ -96,6 +99,8 @@ export function ItemEditor({ item, categories }: { item: EditorItem; categories:
       } else {
         setErrors(r.fieldErrors ?? {});
         setMessage(r.error ?? "Could not save.");
+        setProblems(r.problems ?? []);
+        requestAnimationFrame(() => alertRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
       }
     });
   }
@@ -262,7 +267,18 @@ export function ItemEditor({ item, categories }: { item: EditorItem; categories:
 
         <div className="space-y-2">
           <button type="submit" disabled={pending || uploading} className={`${btnPrimary} w-full`}>{pending ? "Saving…" : "Save dish"}</button>
-          {message && <p role="alert" className="text-sm text-nonveg">{message}</p>}
+          {message && (
+            <div ref={alertRef} role="alert" className="rounded-xl border border-nonveg/30 bg-nonveg/5 p-3 text-sm text-nonveg">
+              <p className="font-medium">{message}</p>
+              {problems.length > 0 && (
+                <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+                  {problems.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           {form.id && (
             <button type="button" onClick={archive} disabled={pending} className={`${btnGhost} w-full text-nonveg`}>Remove from menu</button>
           )}

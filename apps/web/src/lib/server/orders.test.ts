@@ -608,3 +608,28 @@ describe("delivery zones", () => {
     }
   });
 });
+
+describe("menu editor input", () => {
+  it("accepts decimal nutrition (rounded) and the site's own /menu photos", async () => {
+    const { saveMenuItem } = await import("./menu-admin");
+    const { categories, menuItemVariants: mv, menuItems: mi } = await import("@seiketsu/db");
+    const [cat] = await db.select().from(categories).limit(1);
+    const id = await saveMenuItem(
+      {
+        name: "Decimal Bowl",
+        categoryId: cat.id,
+        description: "",
+        diet: "veg",
+        imageUrl: "/menu/decimal-bowl.webp",
+        offersExtras: false,
+        showOnMenu: true,
+        variants: [{ label: "", portionAmount: "350.4", portionUnit: "g", priceRupees: "299", kcal: "512.6", proteinG: "32.5", carbsG: "", fatG: "", fibreG: "", isActive: true }],
+      },
+      outletId,
+    );
+    const [v] = await db.select().from(mv).where(eq(mv.menuItemId, id));
+    expect([v.portionAmount, v.kcal, v.proteinG]).toEqual([350, 513, 33]);
+    const [it2] = await db.select().from(mi).where(eq(mi.id, id));
+    expect(it2.imageUrl).toBe("/menu/decimal-bowl.webp");
+  });
+});

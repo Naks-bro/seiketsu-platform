@@ -9,7 +9,31 @@ import { can, requireStaff } from "@/lib/server/auth";
 import { audit } from "@/lib/server/audit";
 import { saveMenuItem } from "@/lib/server/menu-admin";
 
-export type MenuSaveResult = { ok?: true; id?: string; error?: string; fieldErrors?: Record<string, string> };
+export type MenuSaveResult = { ok?: true; id?: string; error?: string; fieldErrors?: Record<string, string>; problems?: string[] };
+
+const FIELD: Record<string, string> = {
+  name: "Dish name",
+  categoryId: "Category",
+  description: "Description",
+  diet: "Veg / egg / non-veg",
+  imageUrl: "Photo",
+  variants: "Sizes",
+  label: "Size name",
+  portionAmount: "Portion",
+  portionUnit: "Portion unit",
+  priceRupees: "Price",
+  kcal: "Calories",
+  proteinG: "Protein",
+  carbsG: "Carbs",
+  fatG: "Fat",
+  fibreG: "Fibre",
+};
+
+/** "variants.1.proteinG" → "Size 2 · Protein". */
+function fieldName(path: PropertyKey[]) {
+  if (path[0] === "variants" && typeof path[1] === "number") return `Size ${path[1] + 1} · ${FIELD[String(path[2])] ?? String(path[2] ?? "")}`;
+  return FIELD[String(path[0])] ?? String(path[0] ?? "Dish");
+}
 
 export async function saveMenuItemAction(payload: unknown): Promise<MenuSaveResult> {
   const staff = await requireStaff();
@@ -24,7 +48,9 @@ export async function saveMenuItemAction(payload: unknown): Promise<MenuSaveResu
     if (err instanceof z.ZodError) {
       const fieldErrors: Record<string, string> = {};
       for (const i of err.issues) fieldErrors[i.path.join(".")] ??= i.message;
-      return { error: "Please check the highlighted fields.", fieldErrors };
+      // Name every problem: some fields (category, photo, nutrition) have no inline message on the form.
+      const problems = [...new Set(err.issues.map((i) => `${fieldName(i.path)}: ${i.message}`))];
+      return { error: problems.length === 1 ? `Couldn't save. ${problems[0]}` : "Couldn't save. Please fix these:", fieldErrors, problems: problems.length > 1 ? problems : undefined };
     }
     console.error("[menu] save failed", err);
     return { error: err instanceof Error ? err.message : "Could not save the dish." };
