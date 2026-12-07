@@ -5,6 +5,7 @@ import { messageCost, type MessageCategory } from "@seiketsu/core/messaging";
 import { fillTemplate, placeholderCount } from "@seiketsu/core/wa-template";
 import { phoneFromWhatsApp } from "@seiketsu/core/whatsapp-login";
 import { incomingMessages, intentOf, SERVICE_WINDOW_MS, type Incoming } from "@seiketsu/core/whatsapp-replies";
+import { STAFF_HOLD_MS } from "@seiketsu/core/wa-bot";
 import { env } from "./env";
 import { getMessagingSettings } from "./messaging/send";
 import { sendTemplate, sendText, templatesCached } from "./wa-meta";
@@ -147,6 +148,24 @@ export async function staffReply(conversationId: string, outletId: string, staff
   await recordOutbound({ phone: c.phone, body, sentBy: "staff", staffId, waMessageId, status: error ? "failed" : "sent", error });
   if (error) throw new DeskError(`WhatsApp did not accept the message: ${error.slice(0, 160)}`);
   await db.update(waConversations).set({ status: "open", needsHuman: false, unread: 0 }).where(eq(waConversations.id, c.id));
+}
+
+/**
+ * Is a person handling this chat right now? True for STAFF_HOLD_MS after their last reply. After that the chat
+ * goes back to the assistant, so a customer who writes again later is never left without an answer.
+ */
+export async function staffHolding(c: Conversation, now = Date.now()): Promise<boolean> {
+  if (c.status !== "open") return false;
+  const db = await getDb();
+  const [last] = await db
+    .select({ at: waMessages.createdAt })
+    .from(waMessages)
+    .where(and(eq(waMessages.conversationId, c.id), eq(waMessages.sentBy, "staff")))
+    .orderBy(desc(waMessages.createdAt))
+    .limit(1);
+  if (last && now - last.at.getTime() < STAFF_HOLD_MS) return true;
+  await setConversationStatus(c.id, c.outletId, "bot");
+  return false;
 }
 
 export async function setConversationStatus(conversationId: string, outletId: string, status: Conversation["status"]) {

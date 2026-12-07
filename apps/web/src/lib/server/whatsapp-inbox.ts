@@ -6,6 +6,7 @@ import { phoneFromWhatsApp } from "@seiketsu/core/whatsapp-login";
 import { incomingMessages, intentOf, orderNotFoundText, SERVICE_WINDOW_MS, signedInText, trackText, type ReplyContext } from "@seiketsu/core/whatsapp-replies";
 import {
   CHOICE,
+  GREETING_RE,
   interactiveText,
   linkMessage,
   optionsMessage,
@@ -19,7 +20,7 @@ import {
 import { getStore } from "./catalog";
 import { env } from "./env";
 import { rateLimit } from "./rate-limit";
-import { recordOutbound, requestHuman, waOutletId, type Conversation } from "./wa-desk";
+import { recordOutbound, requestHuman, staffHolding, waOutletId, type Conversation } from "./wa-desk";
 import { sendInteractive, sendText } from "./wa-meta";
 
 type Payload = Parameters<typeof incomingMessages>[0];
@@ -119,7 +120,7 @@ export async function handleInbound(payload: unknown, chats: { phone: string; co
     const phone = phoneFromWhatsApp(m.from);
     if (!phone) continue;
     const conversation = chats.find((c) => c.phone === phone)?.conversation;
-    const withStaff = conversation?.status === "open";
+    const withStaff = conversation ? await staffHolding(conversation) : false;
     const say = (body: string, kind: string, extra: Partial<FreeSend> = {}) => sendFreeText({ to: phone, body, kind, outletId: store.outletId, ...extra });
     const show = (interactive: Interactive, kind: string) => say(interactiveText(interactive), kind, { interactive });
     const handOff = async () => {
@@ -171,6 +172,9 @@ export async function handleInbound(payload: unknown, chats: { phone: string; co
       // A person is on it: the message is in their inbox; the assistant stays out of the way.
     } else if (WANTS_PERSON_RE.test(m.text)) {
       await handOff();
+    } else if (GREETING_RE.test(m.text)) {
+      // "Hi" always gets the buttons back (a few times in a row at most).
+      if (await rateLimit(`wa-hi:${phone}`, 3, 10 * 60)) await show(welcomeMessage(bot), "auto_welcome");
     } else if (intent.kind === "help") {
       if (await rateLimit(`wa-help:${phone}`, 5, 10 * 60)) await show(optionsMessage(bot, { hasMap: !!store.mapUrl }), "auto_help");
     } else if (await rateLimit(`wa-welcome:${phone}`, 1, 6 * 60 * 60)) {

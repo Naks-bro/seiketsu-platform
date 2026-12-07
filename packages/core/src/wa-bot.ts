@@ -112,6 +112,12 @@ export function interactiveText(m: Interactive): string {
   return `${m.body.text}\n\n[${opts.join(" · ")}]`;
 }
 
+/** A message that is only a greeting ("Hi", "hello 👋", "good morning"): always answered with the welcome buttons. */
+export const GREETING_RE = /^\s*(hi+|hello+|hey+|hola|namaste|namaskar|start|good (morning|afternoon|evening))( (there|seiketsu|team))?[\s!.,🙏👋]*$/iu;
+
+/** After a staff reply the assistant stays quiet this long; then it takes the chat back. */
+export const STAFF_HOLD_MS = 30 * 60_000;
+
 /** Customer wants a person: typed words, or "help with" an order. */
 export const WANTS_PERSON_RE =
   /\b(talk|speak|chat) (to|with) (a |an |some)?(person|human|someone|agent|staff|team|manager)\b|\b(human|real person|customer care|call me|complain(t)?|wrong order|missing|refund|need help with|issue with|problem with)\b/i;

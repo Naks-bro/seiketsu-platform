@@ -32,9 +32,8 @@ export default async function OrderPage({ params }: { params: Promise<{ token: s
   const reached = new Map(events.map((e) => [e.toStatus, e.createdAt]));
   const unpaid = order.status === "pending_payment" || order.status === "payment_failed";
   const ended = order.status === "rejected" || order.status === "cancelled" || order.status === "expired";
-  const trackUrl = `${env.siteUrl}/order/${token}`;
   const updates = env.whatsapp.loginNumber && !ended && order.status !== "completed" ? `https://wa.me/${env.whatsapp.loginNumber}?text=${encodeURIComponent(`Track ${order.orderNumber}`)}` : null;
-  const wa = whatsappLink(store.whatsapp, `Hi Seiketsu, this is about my order ${order.orderNumber}. ${trackUrl}`);
+  const wa = whatsappLink(env.whatsapp.loginNumber ?? store.whatsapp, `Hi Seiketsu, I need help with order ${order.orderNumber}.`);
 
   return (
     <div className="mx-auto max-w-3xl px-4 pt-10 sm:px-6">
@@ -177,7 +176,7 @@ export default async function OrderPage({ params }: { params: Promise<{ token: s
             </Link>
             {wa && (
               <a href={wa} target="_blank" rel="noreferrer" className="inline-block rounded-full border border-olive px-4 py-2 font-semibold text-olive-ink hover:bg-paper">
-                WhatsApp us
+                Chat about this order
               </a>
             )}
           </div>

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WA_BOT, interactiveText, optionsMessage, ordersListMessage, WANTS_PERSON_RE, welcomeMessage, withBotDefaults } from "./wa-bot";
+import { DEFAULT_WA_BOT, GREETING_RE, interactiveText, optionsMessage, ordersListMessage, WANTS_PERSON_RE, welcomeMessage, withBotDefaults } from "./wa-bot";
 
 describe("whatsapp assistant content", () => {
+  it("recognises a plain greeting, not a question that starts with one", () => {
+    for (const t of ["Hi", "hi", "Hii", "hello 👋", "Hey!", "Good morning", "hi seiketsu", "Namaste 🙏"]) expect(GREETING_RE.test(t), t).toBe(true);
+    for (const t of ["hi my order is late", "hello, is the salad vegan?", "history", "highway"]) expect(GREETING_RE.test(t), t).toBe(false);
+  });
+
   it("fills defaults and enforces limits", () => {
     expect(withBotDefaults(null)).toEqual(DEFAULT_WA_BOT);
     const c = withBotDefaults({
