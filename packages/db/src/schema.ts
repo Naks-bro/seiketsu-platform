@@ -27,6 +27,7 @@ import {
 import type { WeeklyHours } from "@seiketsu/core/store-hours";
 import { ORDER_STATUSES } from "@seiketsu/core/order-status";
 import { DEFAULT_MESSAGING, type MessagingSettings } from "@seiketsu/core/messaging";
+import type { WaBotContent } from "@seiketsu/core/wa-bot";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -115,6 +116,8 @@ export const storeSettings = pgTable("store_settings", {
   announcement: text("announcement"),
   /** WhatsApp/SMS/email switches, estimated rates and spend budgets */
   messaging: jsonb("messaging").$type<MessagingSettings>().notNull().default(DEFAULT_MESSAGING),
+  /** WhatsApp assistant greeting, FAQs and staff quick replies (Admin → WhatsApp → Bot & replies); defaults when null */
+  whatsappBot: jsonb("whatsapp_bot").$type<Partial<WaBotContent>>(),
   updatedAt: updatedAt(),
 }).enableRLS();
 
@@ -540,6 +543,57 @@ export const messageLog = pgTable(
     index("message_log_provider_idx").on(t.providerMessageId),
     index("message_log_order_idx").on(t.orderId),
   ],
+).enableRLS();
+
+// ── WhatsApp customer care ─────────────────────────────────────────
+
+/**
+ * One WhatsApp chat per customer number. "bot" while the auto-replies handle it, "open" once a person is needed
+ * or has replied (the bot then stays quiet), "resolved" when staff close it; a new message reopens it.
+ */
+export const waConversations = pgTable(
+  "wa_conversations",
+  {
+    id: id(),
+    outletId: uuid("outlet_id").notNull().references(() => outlets.id),
+    /** 10-digit Indian mobile, as orders store it */
+    phone: text("phone").notNull(),
+    /** the customer's WhatsApp profile name */
+    name: text("name"),
+    status: text("status", { enum: ["bot", "open", "resolved"] }).notNull().default("bot"),
+    needsHuman: boolean("needs_human").notNull().default(false),
+    unread: integer("unread").notNull().default(0),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    /** the customer's last message; free replies are possible for 24 hours after it */
+    lastInboundAt: timestamp("last_inbound_at", { withTimezone: true }),
+    lastPreview: text("last_preview"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("wa_conversations_outlet_phone").on(t.outletId, t.phone), index("wa_conversations_recent").on(t.outletId, t.lastMessageAt)],
+).enableRLS();
+
+/** Every WhatsApp message in a conversation, both ways. Login codes are never stored. */
+export const waMessages = pgTable(
+  "wa_messages",
+  {
+    id: id(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => waConversations.id, { onDelete: "cascade" }),
+    direction: text("direction", { enum: ["in", "out"] }).notNull(),
+    /** text, interactive (buttons/list), template, button (a tapped reply), image, audio, location, other */
+    kind: text("kind").notNull().default("text"),
+    body: text("body").notNull().default(""),
+    payload: jsonb("payload").$type<Record<string, unknown> | null>(),
+    waMessageId: text("wa_message_id"),
+    status: text("status", { enum: ["received", "queued", "sent", "delivered", "read", "failed"] }).notNull(),
+    error: text("error"),
+    sentBy: text("sent_by", { enum: ["customer", "bot", "staff", "system"] }).notNull(),
+    staffId: uuid("staff_id").references(() => staffUsers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("wa_messages_conversation").on(t.conversationId, t.createdAt), uniqueIndex("wa_messages_wamid").on(t.waMessageId)],
 ).enableRLS();
 const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
   dataType: () => "bytea",

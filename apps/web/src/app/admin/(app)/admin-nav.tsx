@@ -10,7 +10,7 @@ type Item = { href: string; label: string };
 const GROUPS: [string, string[]][] = [
   ["Run the day", ["/admin/orders", "/kitchen", "/pos"]],
   ["Menu & stock", ["/admin/menu", "/admin/inventory"]],
-  ["Customers", ["/admin/customers", "/admin/tickets", "/admin/subscriptions", "/admin/coupons", "/admin/enquiries", "/admin/delivery-areas", "/admin/area-requests", "/admin/messages"]],
+  ["Customers", ["/admin/whatsapp", "/admin/customers", "/admin/tickets", "/admin/subscriptions", "/admin/coupons", "/admin/enquiries", "/admin/delivery-areas", "/admin/area-requests", "/admin/messages"]],
   ["Business", ["/admin/reports", "/admin/invoices", "/admin/staff", "/admin/settings", "/admin/outlets"]],
 ];
 

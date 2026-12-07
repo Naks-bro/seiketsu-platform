@@ -3,6 +3,7 @@ import { verifyMetaSignature, webhookChallenge, whatsappEventId, whatsappEventLa
 import { env } from "@/lib/server/env";
 import { applyDeliveryReport } from "@/lib/server/messaging/send";
 import { handleInbound } from "@/lib/server/whatsapp-inbox";
+import { applyWaStatus, recordInbound } from "@/lib/server/wa-desk";
 
 /** Meta calls this once when the callback URL is saved, to check the verify token. */
 export function GET(req: Request) {
@@ -30,13 +31,20 @@ export async function POST(req: Request) {
     .values({ id: whatsappEventId(raw), event: whatsappEventLabel(body), payload: body, processedAt: new Date() })
     .onConflictDoNothing()
     .returning({ id: webhookEvents.id });
-  // Auto-replies once per delivery (Meta retries are ignored). A failed reply must not make Meta resend.
-  if (inserted.length) await handleInbound(body).catch((err) => console.error("[whatsapp] auto-reply failed:", err));
+  // Keep the chat for Admin → WhatsApp, then auto-reply once per delivery (Meta retries are ignored).
+  // Neither may fail the webhook: Meta would resend the event.
+  if (inserted.length) {
+    const chats = await recordInbound(body).catch((err) => (console.error("[whatsapp] inbox store failed:", err), []));
+    await handleInbound(body, chats).catch((err) => console.error("[whatsapp] auto-reply failed:", err));
+  }
   type Status = { id?: string; status?: string; errors?: { title?: string; message?: string }[] };
   for (const entry of (body as { entry?: { changes?: { value?: { statuses?: Status[] } }[] }[] }).entry ?? []) {
     for (const change of entry.changes ?? []) {
       for (const s of change.value?.statuses ?? []) {
-        if (s.id && s.status) await applyDeliveryReport(s.id, s.status, s.errors?.[0]?.message ?? s.errors?.[0]?.title ?? null);
+        if (!s.id || !s.status) continue;
+        const error = s.errors?.[0]?.message ?? s.errors?.[0]?.title ?? null;
+        await applyDeliveryReport(s.id, s.status, error);
+        await applyWaStatus(s.id, s.status, error).catch((err) => console.error("[whatsapp] status store failed:", err));
       }
     }
   }

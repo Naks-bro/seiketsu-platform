@@ -100,6 +100,8 @@ export const can = {
   reports: (s: Staff) => ["owner", "manager"].includes(s.role),
   manageStaff: (s: Staff) => s.role === "owner",
   messaging: (s: Staff) => ["owner", "manager"].includes(s.role),
+  /** read and answer customers in Admin → WhatsApp */
+  whatsapp: (s: Staff) => ["owner", "manager", "cashier"].includes(s.role),
   refund: (s: Staff) => ["owner", "manager"].includes(s.role),
   manageMenu: (s: Staff) => ["owner", "manager"].includes(s.role),
   manageSettings: (s: Staff) => ["owner", "manager"].includes(s.role),

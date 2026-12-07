@@ -106,7 +106,7 @@ export async function sendMessage(a: SendArgs): Promise<SendOutcome> {
     const phone = a.to.replace(/\D/g, "").slice(-10);
     const free = orderUpdateText(a.kind, a.vars) ?? (a.kind === "staff_alert" ? t.text(a.vars) : null);
     if (free && (await serviceWindowOpen(phone))) {
-      return sendFreeText({ to: phone, body: free, kind: a.kind, outletId: a.outletId, orderId: a.orderId, customerId: a.customerId });
+      return sendFreeText({ to: phone, body: free, kind: a.kind, outletId: a.outletId, orderId: a.orderId, customerId: a.customerId, sentBy: "system" });
     }
     // Login codes always go out: the customer is waiting for one and may never have messaged us.
     if (!env.messaging.paidTemplates && t.category !== "authentication") return skip("outside the free 24-hour WhatsApp reply window");

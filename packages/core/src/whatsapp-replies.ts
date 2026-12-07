@@ -21,18 +21,45 @@ export function intentOf(text: string): InboundIntent {
   return { kind: "hello" };
 }
 
-type Msg = { from?: string; type?: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string } } };
-type Payload = { entry?: { changes?: { value?: { messages?: Msg[] } }[] }[] };
+type Reply = { id?: string; title?: string; description?: string };
+type Msg = {
+  id?: string;
+  from?: string;
+  type?: string;
+  text?: { body?: string };
+  button?: { text?: string; payload?: string };
+  interactive?: { type?: string; button_reply?: Reply; list_reply?: Reply };
+  image?: { caption?: string };
+  location?: { name?: string; address?: string };
+};
+type Payload = { entry?: { changes?: { value?: { messages?: Msg[]; contacts?: { wa_id?: string; profile?: { name?: string } }[] } }[] }[] };
 
-/** Every customer message in one webhook delivery (any type), with its text when it has one. */
-export function incomingMessages(payload: Payload): { from: string; text: string }[] {
-  const out: { from: string; text: string }[] = [];
+export type Incoming = {
+  from: string;
+  text: string;
+  /** Meta's message id (wamid) */
+  id: string;
+  type: string;
+  /** the customer's WhatsApp profile name, when Meta sends it */
+  name: string | null;
+  /** id of a tapped reply button or list row, e.g. "menu" or "track" */
+  choice: string | null;
+};
+
+/** Every customer message in one webhook delivery (any type), with its text and any tapped button. */
+export function incomingMessages(payload: Payload): Incoming[] {
+  const out: Incoming[] = [];
   for (const e of payload.entry ?? [])
-    for (const c of e.changes ?? [])
+    for (const c of e.changes ?? []) {
+      const names = new Map((c.value?.contacts ?? []).map((k) => [k.wa_id, k.profile?.name ?? null]));
       for (const m of c.value?.messages ?? []) {
         if (!m.from) continue;
-        out.push({ from: m.from, text: m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? "" });
+        const reply = m.interactive?.button_reply ?? m.interactive?.list_reply;
+        const place = m.location ? [m.location.name, m.location.address].filter(Boolean).join(", ") || "Shared a location" : "";
+        const text = m.text?.body ?? m.button?.text ?? reply?.title ?? m.image?.caption ?? place;
+        out.push({ from: m.from, text, id: m.id ?? "", type: m.type ?? "text", name: names.get(m.from) ?? null, choice: reply?.id ?? m.button?.payload ?? null });
       }
+    }
   return out;
 }
 

@@ -39,10 +39,15 @@ describe("whatsapp replies", () => {
         },
       ],
     };
-    expect(incomingMessages(payload)).toEqual([
-      { from: "919000000000", text: "Track SK-1006" },
-      { from: "919000000001", text: "" },
+    expect(incomingMessages(payload)).toMatchObject([
+      { from: "919000000000", text: "Track SK-1006", type: "text", choice: null },
+      { from: "919000000001", text: "", type: "image" },
     ]);
+    // A tapped reply button carries its id; the profile name comes from contacts.
+    const tapped = incomingMessages({
+      entry: [{ changes: [{ value: { contacts: [{ wa_id: "919000000002", profile: { name: "Asha" } }], messages: [{ id: "wamid.X", from: "919000000002", type: "interactive", interactive: { type: "button_reply", button_reply: { id: "track", title: "Track order" } } }] } }] }],
+    });
+    expect(tapped).toEqual([{ from: "919000000002", text: "Track order", id: "wamid.X", type: "interactive", name: "Asha", choice: "track" }]);
   });
 
   it("writes order updates and the welcome", () => {
