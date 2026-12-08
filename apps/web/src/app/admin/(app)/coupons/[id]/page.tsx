@@ -4,8 +4,13 @@ import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { coupons, getDb } from "@seiketsu/db";
 import { can, requirePage } from "@/lib/server/auth";
+import QRCode from "qrcode";
+import { describeCoupon } from "@seiketsu/core/coupons";
 import { PageHeader } from "@/components/admin/ui";
+import { couponShareLink } from "@/lib/coupon-link";
+import { env } from "@/lib/server/env";
 import { CouponForm } from "./coupon-form";
+import { CouponShare } from "./coupon-share";
 
 export const metadata: Metadata = { title: "Coupon" };
 
@@ -22,6 +27,7 @@ export default async function CouponEditPage({ params }: { params: Promise<{ id:
     [c] = await db.select().from(coupons).where(and(eq(coupons.id, id), eq(coupons.outletId, staff.outletId)));
     if (!c) notFound();
   }
+  const share = c ? await shareData(c) : null;
   return (
     <div className="space-y-6">
       <Link href="/admin/coupons" className="text-sm text-berry hover:underline">← Coupons</Link>
@@ -45,6 +51,21 @@ export default async function CouponEditPage({ params }: { params: Promise<{ id:
           }
         }
       />
+      {share && <CouponShare {...share} />}
     </div>
   );
+}
+
+/** Link, QR (SVG) and offer text for sharing a saved coupon. */
+async function shareData(c: typeof coupons.$inferSelect) {
+  const link = couponShareLink(env.siteUrl, c.code);
+  const svg = await QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#2a181e", light: "#ffffff" } });
+  const now = new Date();
+  return {
+    code: c.code,
+    link,
+    svg,
+    offer: describeCoupon({ ...c, kind: c.kind as "percent" | "flat" }),
+    live: c.isActive && (!c.endsAt || c.endsAt > now) && (!c.startsAt || c.startsAt <= now),
+  };
 }

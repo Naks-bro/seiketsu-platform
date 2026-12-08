@@ -11,6 +11,7 @@ import { CartButton, CartDrawer, MobileCartBar } from "@/components/site/cart-dr
 import { LocationPill, LocationSheet } from "@/components/site/location-picker";
 import { DesktopNav, HeaderShell, MobileNav, RevealOnScroll } from "@/components/site/site-nav";
 import { Toaster } from "@/components/site/toast";
+import { CouponFromLink } from "@/components/site/coupon-from-link";
 import { POLICY_LINKS } from "@/components/site/policy-page";
 import { env } from "@/lib/server/env";
 import { ldJson, restaurantJsonLd } from "@/lib/seo";
@@ -65,6 +66,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       />}
       {!LANDING_ONLY && <LocationSheet pincodes={store.deliveryPincodes} deliveryEnabled={store.deliveryEnabled} pickupEnabled={store.pickupEnabled} pickupFrom={PICKUP_FROM} outlets={outletList.map((o) => ({ slug: o.slug, area: o.area, address: o.addressLines.join(", "), pickupEnabled: o.pickupEnabled, deliveryEnabled: o.deliveryEnabled, pincodes: o.pincodes }))} current={here} map={{ zones: store.zones, location: store.location, deliveryPincodes: store.deliveryPincodes, deliveryFeePaise: store.pricing.deliveryFeePaise, minOrderPaise: store.pricing.minOrderPaise }} />}
       <Toaster />
+      {!LANDING_ONLY && <CouponFromLink />}
       {!LANDING_ONLY && <MobileCartBar />}
       <RevealOnScroll />
 

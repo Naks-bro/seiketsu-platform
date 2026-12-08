@@ -35,6 +35,7 @@ export default async function CouponsPage() {
                 <th scope="col" className="px-3 py-2">Valid</th>
                 <th scope="col" className="px-3 py-2">Used</th>
                 <th scope="col" className="px-3 py-2">Status</th>
+                <th scope="col" className="px-3 py-2"><span className="sr-only">Share</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -60,6 +61,11 @@ export default async function CouponsPage() {
                       {u && u.off > 0 && <span className="block text-xs text-muted">{formatINR(u.off)} given</span>}
                     </td>
                     <td className="px-3 py-2">{live ? <span className="text-veg">Live</span> : <span className="text-muted">{c.isActive ? "Not in dates" : "Off"}</span>}</td>
+                    <td className="px-3 py-2 text-right">
+                      <Link href={`/admin/coupons/${c.id}#share`} className="whitespace-nowrap rounded-full border border-line px-3 py-1 text-xs font-semibold text-berry hover:bg-paper" aria-label={`Share ${c.code}: link and QR code`}>
+                        Share · QR
+                      </Link>
+                    </td>
                   </tr>
                 );
               })}

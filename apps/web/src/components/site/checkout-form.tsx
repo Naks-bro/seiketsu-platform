@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { computeQuote, type Fulfilment } from "@seiketsu/core/pricing";
 import { formatHours, istDayIndex } from "@seiketsu/core/store-hours";
 import type { CategoryDTO, StoreDTO } from "@/lib/types";
@@ -16,9 +16,13 @@ import { checkDelivery } from "@seiketsu/core/delivery-zones";
 import { useLocation } from "@/lib/location";
 import type { SavedAddress } from "@/lib/server/addresses";
 import { DeliveryAddress, type ChosenAddress } from "./delivery-address";
+import { CountUp, CouponBox } from "./coupon-box";
+import { forgetLinkCoupon, linkCoupon } from "@/lib/coupon-link";
 
 type FieldErrors = Record<string, string>;
 type Rewards = { couponPaise: number; couponCode: string | null; couponError: string | null; loyalty: null | { balance: number; points: number; valuePaise: number } };
+
+const noSubscribe = () => () => {};
 
 const input = "w-full rounded-xl border border-line bg-white px-3.5 py-2.5 outline-none focus:border-berry aria-[invalid=true]:border-nonveg";
 
@@ -90,10 +94,16 @@ export function CheckoutForm({ store, menu, customer, saved = [] }: { store: Sto
   }, [ready, menu, reconcile]);
 
   // Coupon and points: previewed from the server here, worked out again by the server at checkout.
-  const [couponInput, setCouponInput] = useState("");
-  const [coupon, setCoupon] = useState("");
+  // A coupon from a shared link or QR code is applied on its own, until the customer types or removes one.
+  const linked = useSyncExternalStore(noSubscribe, linkCoupon, () => null);
+  const [typed, setCouponInput] = useState<string | null>(null);
+  const [pickedCoupon, setCoupon] = useState<string | null>(null);
+  const couponInput = typed ?? linked ?? "";
+  const coupon = pickedCoupon ?? linked ?? "";
   const [usePoints, setUsePoints] = useState(false);
   const [rewards, setRewards] = useState<Rewards | null>(null);
+  // Which coupon the current preview answers, so the box can show "Checking" until the server replies.
+  const [rewardsFor, setRewardsFor] = useState("");
   const fullPhone = /^\d{10}$/.test(form.phone) ? form.phone : "";
   const cartKey = JSON.stringify(lines.map((l) => [l.menuItemId, l.variantId, l.addOnIds, l.quantity]));
   useEffect(() => {
@@ -111,11 +121,23 @@ export function CheckoutForm({ store, menu, customer, saved = [] }: { store: Sto
       }),
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: Rewards | null) => setRewards(d))
-      .catch(() => {});
+      .then((d: Rewards | null) => {
+        setRewards(d);
+        setRewardsFor(coupon);
+        // A shared code that no longer works is not offered again next time (it stays on screen with its error now).
+        if (coupon && d?.couponError) {
+          setCoupon(coupon);
+          setCouponInput((t) => t ?? coupon);
+          forgetLinkCoupon();
+        }
+      })
+      .catch((e: unknown) => {
+        if ((e as Error).name !== "AbortError") setRewardsFor(coupon);
+      });
     return () => ctl.abort();
   }, [ready, cartKey, coupon, fullPhone]);
-  const couponPaise = coupon && rewards?.couponCode ? rewards.couponPaise : 0;
+  const checkingCoupon = !!coupon && rewardsFor !== coupon;
+  const couponPaise = coupon && !checkingCoupon && rewards?.couponCode ? rewards.couponPaise : 0;
   const pointsPaise = usePoints && rewards?.loyalty ? rewards.loyalty.valuePaise : 0;
 
   const quote = useMemo(() => {
@@ -184,7 +206,10 @@ export function CheckoutForm({ store, menu, customer, saved = [] }: { store: Sto
       const { token, payment, orderNumber: num } = data as { token: string; payment: PaymentParams; orderNumber: string };
       setOrderNumber(num);
       const outcome = await start(payment, token);
-      if (outcome === "paid" || outcome === "pending") clear();
+      if (outcome === "paid" || outcome === "pending") {
+        clear();
+        forgetLinkCoupon();
+      }
       router.push(`/order/${token}`);
     } catch {
       setFormError("We could not reach the server. Check your connection and try again.");
@@ -340,48 +365,18 @@ export function CheckoutForm({ store, menu, customer, saved = [] }: { store: Sto
           ))}
         </ul>
         <div className="space-y-3 rounded-2xl border border-line bg-white p-4">
-          {coupon && rewards?.couponCode ? (
-            <p className="flex items-center justify-between gap-3 text-sm">
-              <span>
-                <span className="font-semibold">{rewards.couponCode}</span> applied · you save {formatINR(couponPaise)}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setCoupon("");
-                  setCouponInput("");
-                }}
-                className="text-muted underline hover:text-ink"
-              >
-                Remove
-              </button>
-            </p>
-          ) : (
-            <div>
-              <label htmlFor="coupon" className="block text-sm font-medium">Coupon code</label>
-              <div className="mt-1.5 flex gap-2">
-                <input
-                  id="coupon"
-                  value={couponInput}
-                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      setCoupon(couponInput.trim());
-                    }
-                  }}
-                  autoComplete="off"
-                  maxLength={20}
-                  className={`${input} uppercase`}
-                  aria-describedby={coupon && rewards?.couponError ? "coupon-error" : undefined}
-                />
-                <button type="button" onClick={() => setCoupon(couponInput.trim())} disabled={!couponInput.trim()} className="shrink-0 rounded-xl border border-berry px-4 text-sm font-semibold text-berry hover:bg-berry/5 disabled:opacity-40">
-                  Apply
-                </button>
-              </div>
-              {coupon && rewards?.couponError && <p id="coupon-error" role="alert" className="mt-1.5 text-sm text-nonveg">{rewards.couponError}</p>}
-            </div>
-          )}
+          <CouponBox
+            code={couponInput}
+            onCode={setCouponInput}
+            applied={couponPaise > 0 && rewards?.couponCode ? { code: rewards.couponCode, savePaise: couponPaise } : null}
+            checking={checkingCoupon}
+            error={coupon && !checkingCoupon ? (rewards?.couponError ?? null) : null}
+            onApply={setCoupon}
+            onRemove={() => {
+              setCoupon("");
+              forgetLinkCoupon();
+            }}
+          />
           {rewards?.loyalty &&
             (rewards.loyalty.points > 0 ? (
               <label className="flex items-start gap-2 text-sm">
@@ -398,10 +393,10 @@ export function CheckoutForm({ store, menu, customer, saved = [] }: { store: Sto
           <dl className="tabular space-y-1.5 border-t border-line pt-3 text-sm">
             <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatINR(quote.subtotalPaise)}</dd></div>
             {couponPaise > 0 && (
-              <div className="flex justify-between text-veg"><dt>Coupon {rewards?.couponCode}</dt><dd>−{formatINR(couponPaise)}</dd></div>
+              <div className="flex justify-between text-veg animate-fade-in"><dt>Coupon {rewards?.couponCode}</dt><dd>−{formatINR(couponPaise)}</dd></div>
             )}
             {pointsPaise > 0 && (
-              <div className="flex justify-between text-veg"><dt>{rewards?.loyalty?.points} points</dt><dd>−{formatINR(pointsPaise)}</dd></div>
+              <div className="flex justify-between text-veg animate-fade-in"><dt>{rewards?.loyalty?.points} points</dt><dd>−{formatINR(pointsPaise)}</dd></div>
             )}
             {quote.deliveryFeePaise > 0 && <div className="flex justify-between"><dt>Delivery</dt><dd>{formatINR(quote.deliveryFeePaise)}</dd></div>}
             {store.pricing.tax.enabled && (
@@ -410,7 +405,7 @@ export function CheckoutForm({ store, menu, customer, saved = [] }: { store: Sto
                 <dd>{formatINR(quote.taxPaise)}</dd>
               </div>
             )}
-            <div className="flex justify-between border-t border-line pt-2 text-base font-semibold"><dt>Total</dt><dd>{formatINR(quote.totalPaise)}</dd></div>
+            <div className="flex justify-between border-t border-line pt-2 text-base font-semibold"><dt>Total</dt><dd><CountUp paise={quote.totalPaise} /></dd></div>
           </dl>
         )}
         {quote?.belowMinimum && <p className="text-sm text-nonveg">Minimum order is {formatINR(pricing.minOrderPaise)}.</p>}
