@@ -42,6 +42,8 @@ const nextConfig: NextConfig = {
   // A second local preview can build into its own folder (NEXT_DIST_DIR=.next-full) so two dev servers can run side by side.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   reactCompiler: true,
+  // `next dev` tells coding agents only about security upgrades.
+  experimental: { agentUpgrade: "security" },
   transpilePackages: ["@seiketsu/core", "@seiketsu/db"],
   serverExternalPackages: ["@electric-sql/pglite", "razorpay", "postgres"],
   turbopack: {
