@@ -45,3 +45,23 @@ export function describeCoupon(c: Pick<CouponRule, "kind" | "value" | "maxDiscou
   const min = c.minSubtotalPaise > 0 ? ` on orders of ₹${c.minSubtotalPaise / 100}+` : "";
   return off + cap + min;
 }
+
+const istDate = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+/** The rules of a coupon as short lines a customer understands, e.g. "First order only", "Till 31 Dec, 11:59 pm". */
+export function couponConditions(c: Omit<CouponRule, "isActive" | "kind" | "value">, now = new Date()): string[] {
+  const out: string[] = [];
+  if (c.firstOrderOnly) out.push("First order only");
+  if (c.minSubtotalPaise > 0) out.push(`Orders of ₹${c.minSubtotalPaise / 100}+`);
+  if (c.maxDiscountPaise != null) out.push(`Up to ₹${c.maxDiscountPaise / 100} off`);
+  if (c.startsAt && c.startsAt > now) out.push(`From ${istDate.format(c.startsAt)}`);
+  if (c.endsAt) out.push(`Till ${istDate.format(c.endsAt)}`);
+  if (c.perCustomerLimit === 1) out.push("Once per customer");
+  else if (c.perCustomerLimit != null) out.push(`${c.perCustomerLimit} times per customer`);
+  if (c.usageLimit != null) out.push(`First ${c.usageLimit} orders only`);
+  return out;
+}
+
+/** Live right now: switched on and inside its dates (use limits are checked at checkout). */
+export const couponLive = (c: Pick<CouponRule, "isActive" | "startsAt" | "endsAt">, now = new Date()) =>
+  c.isActive && (!c.startsAt || c.startsAt <= now) && (!c.endsAt || c.endsAt > now);

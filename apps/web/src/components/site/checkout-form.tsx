@@ -17,7 +17,7 @@ import { useLocation } from "@/lib/location";
 import type { SavedAddress } from "@/lib/server/addresses";
 import { DeliveryAddress, type ChosenAddress } from "./delivery-address";
 import { CountUp, CouponBox } from "./coupon-box";
-import { forgetLinkCoupon, linkCoupon } from "@/lib/coupon-link";
+import { forgetLinkCoupon, linkCoupon, type PublicOffer } from "@/lib/coupon-link";
 
 type FieldErrors = Record<string, string>;
 type Rewards = { couponPaise: number; couponCode: string | null; couponError: string | null; loyalty: null | { balance: number; points: number; valuePaise: number } };
@@ -42,7 +42,20 @@ function Field({ id, label, error, hint, children }: { id: string; label: string
 
 type SignedIn = { name: string; phone: string; email: string | null; marketingWhatsapp: boolean; marketingEmail: boolean } | null;
 
-export function CheckoutForm({ store, menu, customer, saved = [] }: { store: StoreDTO; menu: CategoryDTO[]; customer: SignedIn; saved?: SavedAddress[] }) {
+export function CheckoutForm({
+  store,
+  menu,
+  customer,
+  saved = [],
+  offers = [],
+}: {
+  store: StoreDTO;
+  menu: CategoryDTO[];
+  customer: SignedIn;
+  saved?: SavedAddress[];
+  /** public coupons for "View offers" */
+  offers?: PublicOffer[];
+}) {
   const router = useRouter();
   const { lines, ready, reconcile, clear, removedNames: removed } = useCart();
   const [fulfilment, setFulfilment] = useState<Fulfilment>(store.pickupEnabled ? "pickup" : "delivery");
@@ -376,6 +389,7 @@ export function CheckoutForm({ store, menu, customer, saved = [] }: { store: Sto
               setCoupon("");
               forgetLinkCoupon();
             }}
+            offers={offers}
           />
           {rewards?.loyalty &&
             (rewards.loyalty.points > 0 ? (

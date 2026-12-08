@@ -4,6 +4,9 @@
  */
 import { COUPON_CODE_RE, normalizeCode } from "@seiketsu/core/coupons";
 
+/** A public coupon as the checkout "View offers" list shows it. */
+export type PublicOffer = { code: string; title: string; text: string | null; conditions: string[] };
+
 export const COUPON_PARAM = "coupon";
 const KEY = "seiketsu.coupon";
 

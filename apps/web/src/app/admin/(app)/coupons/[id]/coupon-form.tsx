@@ -18,11 +18,14 @@ type Fields = {
   perCustomerLimit: number | "";
   firstOrderOnly: boolean;
   isActive: boolean;
+  isPublic: boolean;
+  publicText: string;
 };
 
 export function CouponForm({ coupon }: { coupon: Fields | null }) {
   const [state, action, pending] = useActionState(saveCouponAction, undefined);
   const [kind, setKind] = useState<"percent" | "flat">(coupon?.kind ?? "percent");
+  const [isPublic, setIsPublic] = useState(coupon?.isPublic ?? false);
   const err = (k: string) => state?.fields?.[k];
   const L = (k: string, text: string, el: React.ReactNode, hint?: string) => (
     <label className="block space-y-1 text-sm">
@@ -71,6 +74,19 @@ export function CouponForm({ coupon }: { coupon: Fields | null }) {
           <input type="checkbox" name="isActive" defaultChecked={coupon?.isActive ?? true} className="mt-0.5 size-4 accent-[var(--color-berry)]" />
           <span><strong>Coupon is on</strong><span className="block text-muted">Untick to stop it working without deleting it.</span></span>
         </label>
+        <div className="space-y-3 rounded-xl border border-dashed border-berry/30 bg-cream p-3">
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="isPublic" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-berry)]" />
+            <span><strong>Show to customers (public offer)</strong><span className="block text-muted">Listed under “View offers” at checkout while it’s on and inside its dates, with its conditions. Leave unticked for codes you only share yourself.</span></span>
+          </label>
+          {isPublic &&
+            L(
+              "publicText",
+              "Short description for customers",
+              <input name="publicText" defaultValue={coupon?.publicText} maxLength={120} placeholder="e.g. 20% off your first order" className={field} />,
+              "Optional, up to 120 characters. Customers see this; the team note above stays private.",
+            )}
+        </div>
         {state?.error && <p role="alert" className="rounded-xl bg-nonveg/10 px-4 py-3 text-sm text-nonveg">{state.error}</p>}
         <button type="submit" disabled={pending} className={`${btnPrimary} w-full`}>{pending ? "Saving…" : "Save coupon"}</button>
       </section>

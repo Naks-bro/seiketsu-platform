@@ -1,8 +1,9 @@
 import "server-only";
 import { and, desc, eq, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { couponRedemptions, coupons, customers, getDb, loyaltyLedger, orders, storeSettings, type Db } from "@seiketsu/db";
-import { checkCoupon, normalizeCode } from "@seiketsu/core/coupons";
+import { checkCoupon, couponConditions, couponLive, describeCoupon, normalizeCode } from "@seiketsu/core/coupons";
 import { LOYALTY_OFF, pointsEarned, redeemable, type LoyaltySettings } from "@seiketsu/core/loyalty";
+import type { PublicOffer } from "@/lib/coupon-link";
 
 export type RewardDb = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -114,6 +115,53 @@ export async function couponUsage(outletId: string) {
     .where(and(eq(orders.outletId, outletId), ne(orders.paymentState, "unpaid")))
     .groupBy(couponRedemptions.couponId);
   return new Map(rows.map((r) => [r.couponId, r]));
+}
+
+
+/** Public coupons customers can use right now (on, inside their dates, not used up), for the Offers list at checkout. */
+export async function publicOffers(outletId: string): Promise<PublicOffer[]> {
+  const db = await getDb();
+  const now = new Date();
+  const rows = (await db.select().from(coupons).where(and(eq(coupons.outletId, outletId), eq(coupons.isPublic, true), eq(coupons.isActive, true)))).filter((c) => couponLive(c, now));
+  if (!rows.length) return [];
+  const used = await db
+    .select({ couponId: couponRedemptions.couponId, n: sql<number>`count(*)::int` })
+    .from(couponRedemptions)
+    .innerJoin(orders, eq(orders.id, couponRedemptions.orderId))
+    .where(and(inArray(couponRedemptions.couponId, rows.map((c) => c.id)), LIVE))
+    .groupBy(couponRedemptions.couponId);
+  const n = new Map(used.map((u) => [u.couponId, u.n]));
+  return rows
+    .filter((c) => c.usageLimit == null || (n.get(c.id) ?? 0) < c.usageLimit)
+    .map((c) => ({ code: c.code, title: describeCoupon({ ...c, kind: c.kind as "percent" | "flat" }), text: c.publicText, conditions: couponConditions(c, now) }))
+    .sort((a, b) => a.code.localeCompare(b.code));
+}
+
+/** Who used a coupon: one row per paid (or refunded) order, newest first. */
+export async function couponUsers(couponId: string, outletId: string, limit = 100) {
+  const db = await getDb();
+  return db
+    .select({
+      orderId: orders.id,
+      orderNumber: orders.orderNumber,
+      name: orders.customerName,
+      phone: couponRedemptions.customerPhone,
+      discountPaise: couponRedemptions.discountPaise,
+      at: couponRedemptions.createdAt,
+      paymentState: orders.paymentState,
+    })
+    .from(couponRedemptions)
+    .innerJoin(orders, eq(orders.id, couponRedemptions.orderId))
+    .where(and(eq(couponRedemptions.couponId, couponId), eq(orders.outletId, outletId), ne(orders.paymentState, "unpaid")))
+    .orderBy(desc(couponRedemptions.createdAt))
+    .limit(limit);
+}
+
+/** Has any order (even unpaid) used this coupon? Those keep it for their records. */
+export async function couponEverUsed(couponId: string) {
+  const db = await getDb();
+  const [r] = await db.select({ id: couponRedemptions.id }).from(couponRedemptions).where(eq(couponRedemptions.couponId, couponId)).limit(1);
+  return !!r;
 }
 
 export { redeemable };

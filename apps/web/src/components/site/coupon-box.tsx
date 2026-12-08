@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatINR } from "@/lib/format";
+import type { PublicOffer } from "@/lib/coupon-link";
 
 /**
  * Checkout coupon, drawn as a ticket. Typing a code shows a dashed "cut here" ticket; a valid code stamps a
@@ -16,6 +17,7 @@ export function CouponBox({
   error,
   onApply,
   onRemove,
+  offers = [],
 }: {
   /** what is typed in the box (kept by the parent, so a coupon from a shared link can fill it) */
   code: string;
@@ -25,8 +27,11 @@ export function CouponBox({
   error: string | null;
   onApply: (code: string) => void;
   onRemove: () => void;
+  /** public coupons, listed under "View offers" */
+  offers?: PublicOffer[];
 }) {
   const setCode = onCode;
+  const offersRef = useRef<HTMLDialogElement>(null);
   const [tried, setTried] = useState("");
   const [leaving, setLeaving] = useState(false);
   const slot = useRef<HTMLDivElement>(null);
@@ -92,11 +97,26 @@ export function CouponBox({
     onApply(c);
   };
 
+  const pick = (c: string) => {
+    offersRef.current?.close();
+    setCode(c);
+    setTried(c);
+    onApply(c);
+  };
+
   return (
     <div>
-      <label htmlFor="coupon" className="flex items-center gap-1.5 text-sm font-medium">
-        <TagIcon className="size-4 text-berry" /> Have a coupon?
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="coupon" className="flex items-center gap-1.5 text-sm font-medium">
+          <TagIcon className="size-4 text-berry" /> Have a coupon?
+        </label>
+        {offers.length > 0 && (
+          <button type="button" onClick={() => offersRef.current?.showModal()} className="coupon-offers-pill rounded-full bg-butter px-3 py-1 text-xs font-semibold text-berry-deep hover:bg-butter/70">
+            View offers ({offers.length})
+          </button>
+        )}
+      </div>
+      {offers.length > 0 && <OffersDialog dialog={offersRef} offers={offers} onPick={pick} />}
       <div ref={slot} className={`relative mt-1.5 flex gap-2 rounded-2xl border-2 border-dashed p-2 transition-colors ${error ? "border-nonveg/50" : "border-berry/30"}`}>
         <span aria-hidden className="coupon-notch coupon-notch-l" />
         <span aria-hidden className="coupon-notch coupon-notch-r" />
@@ -139,6 +159,58 @@ export function CouponBox({
         </p>
       )}
     </div>
+  );
+}
+
+/** Public offers as small tickets, each with its conditions and an Apply button. A sheet on phones. */
+function OffersDialog({ dialog, offers, onPick }: { dialog: React.RefObject<HTMLDialogElement | null>; offers: PublicOffer[]; onPick: (code: string) => void }) {
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="offers-h"
+      onClick={(e) => e.target === dialog.current && dialog.current?.close()}
+      className="mx-auto mb-0 mt-auto w-full max-w-lg rounded-t-3xl bg-cream p-0 text-ink shadow-2xl backdrop:bg-ink/50 open:animate-sheet-up sm:mb-auto sm:rounded-3xl"
+    >
+      <div className="max-h-[80dvh] overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 id="offers-h" className="font-display text-2xl text-berry">Offers for you</h2>
+          <button type="button" onClick={() => dialog.current?.close()} className="rounded-full border border-line px-3 py-1.5 text-sm hover:bg-paper">
+            Close
+          </button>
+        </div>
+        <ul className="space-y-3">
+          {offers.map((o, i) => (
+            <li key={o.code} className="coupon-drop relative">
+              <div className="coupon-ticket coupon-offer relative flex overflow-hidden" style={{ animationDelay: `${i * 70}ms` }}>
+                <div className="flex w-[4.75rem] shrink-0 flex-col items-center justify-center gap-1 bg-berry px-1 text-center text-cream">
+                  <TagIcon className="size-5" />
+                  <span className="text-[10px] font-bold uppercase leading-tight tracking-wider">Offer</span>
+                </div>
+                <span aria-hidden className="coupon-perf" />
+                <div className="min-w-0 flex-1 space-y-1.5 bg-white px-4 py-3">
+                  <p className="font-semibold leading-snug">{o.title}</p>
+                  {o.text && <p className="text-sm text-muted">{o.text}</p>}
+                  {o.conditions.length > 0 && (
+                    <ul className="flex flex-wrap gap-1" aria-label="Conditions">
+                      {o.conditions.map((c) => (
+                        <li key={c} className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-medium text-ink/80">{c}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="rounded-lg border border-dashed border-berry/40 px-2 py-0.5 font-mono text-sm font-bold tracking-wider text-berry-deep">{o.code}</span>
+                    <button type="button" onClick={() => onPick(o.code)} className="rounded-full bg-berry px-4 py-1.5 text-sm font-semibold text-cream hover:bg-berry-deep" aria-label={`Apply ${o.code}`}>
+                      Apply
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-xs text-muted">Conditions are checked when you apply a code. One coupon per order.</p>
+      </div>
+    </dialog>
   );
 }
 

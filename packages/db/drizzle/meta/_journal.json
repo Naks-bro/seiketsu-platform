@@ -134,6 +134,13 @@
       "when": 1796649014923,
       "tag": "0018_whatsapp_desk",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796713171090,
+      "tag": "0019_coupon_public_offers",
+      "breakpoints": true
     }
   ]
 }

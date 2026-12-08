@@ -5,10 +5,12 @@ import { and, eq } from "drizzle-orm";
 import { coupons, getDb } from "@seiketsu/db";
 import { can, requirePage } from "@/lib/server/auth";
 import QRCode from "qrcode";
-import { describeCoupon } from "@seiketsu/core/coupons";
+import { couponLive, describeCoupon } from "@seiketsu/core/coupons";
 import { PageHeader } from "@/components/admin/ui";
 import { couponShareLink } from "@/lib/coupon-link";
 import { env } from "@/lib/server/env";
+import { couponEverUsed } from "@/lib/server/rewards";
+import { DeleteCoupon } from "../delete-coupon";
 import { CouponForm } from "./coupon-form";
 import { CouponShare } from "./coupon-share";
 
@@ -48,10 +50,13 @@ export default async function CouponEditPage({ params }: { params: Promise<{ id:
             perCustomerLimit: c.perCustomerLimit ?? "",
             firstOrderOnly: c.firstOrderOnly,
             isActive: c.isActive,
+            isPublic: c.isPublic,
+            publicText: c.publicText ?? "",
           }
         }
       />
       {share && <CouponShare {...share} />}
+      {c && <DeleteCoupon id={c.id} code={c.code} used={await couponEverUsed(c.id)} />}
     </div>
   );
 }
@@ -60,12 +65,6 @@ export default async function CouponEditPage({ params }: { params: Promise<{ id:
 async function shareData(c: typeof coupons.$inferSelect) {
   const link = couponShareLink(env.siteUrl, c.code);
   const svg = await QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#2a181e", light: "#ffffff" } });
-  const now = new Date();
-  return {
-    code: c.code,
-    link,
-    svg,
-    offer: describeCoupon({ ...c, kind: c.kind as "percent" | "flat" }),
-    live: c.isActive && (!c.endsAt || c.endsAt > now) && (!c.startsAt || c.startsAt <= now),
-  };
+  const rule = { ...c, kind: c.kind as "percent" | "flat" };
+  return { code: c.code, link, svg, offer: describeCoupon(rule), live: couponLive(rule) };
 }

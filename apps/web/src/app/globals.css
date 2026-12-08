@@ -193,6 +193,11 @@ body:has(#nl-badge-frame) .clear-badge {
 .coupon-notch-l { left: -9px; clip-path: inset(0 0 0 50%); }
 .coupon-notch-r { right: -9px; clip-path: inset(0 50% 0 0); }
 .coupon-stamp { animation: coupon-stamp 0.6s var(--ease-out-quint) both; }
+/* Offers list: tickets slide up one after another; the "View offers" pill nudges once to be noticed. */
+.coupon-offer { animation: coupon-offer-in 0.45s var(--ease-out-quint) both; }
+.coupon-offers-pill { animation: coupon-nudge 1.4s var(--ease-spring) 0.8s both; }
+@keyframes coupon-offer-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+@keyframes coupon-nudge { 0%, 100% { transform: none; } 15% { transform: scale(1.08) rotate(-2deg); } 30% { transform: scale(1.04) rotate(2deg); } 45% { transform: none; } }
 .coupon-tear { transform-origin: left bottom; animation: coupon-tear 0.32s ease-in both; }
 .coupon-confetti { opacity: 0; animation: coupon-confetti 0.9s cubic-bezier(0.15, 0.7, 0.3, 1) both; }
 @keyframes coupon-stamp {

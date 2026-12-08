@@ -818,6 +818,10 @@ export const coupons = pgTable(
     perCustomerLimit: integer("per_customer_limit").default(1),
     firstOrderOnly: boolean("first_order_only").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
+    /** listed under "Offers" at checkout while it is live */
+    isPublic: boolean("is_public").notNull().default(false),
+    /** what customers read about a public offer; `description` stays a note for staff */
+    publicText: text("public_text"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

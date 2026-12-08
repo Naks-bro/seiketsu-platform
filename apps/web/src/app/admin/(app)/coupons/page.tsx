@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { asc, eq } from "drizzle-orm";
 import { coupons, getDb } from "@seiketsu/db";
-import { describeCoupon } from "@seiketsu/core/coupons";
+import { couponLive, describeCoupon } from "@seiketsu/core/coupons";
 import { can, requirePage } from "@/lib/server/auth";
 import { couponUsage } from "@/lib/server/rewards";
 import { PageHeader, btnPrimary } from "@/components/admin/ui";
 import { formatDateTime, formatINR } from "@/lib/format";
+import { CouponDetailsButton } from "./coupon-details";
 
 export const metadata: Metadata = { title: "Coupons" };
 
@@ -18,7 +19,7 @@ export default async function CouponsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Coupons" lede="Codes customers type at checkout. The discount comes off the food, before delivery and GST.">
+      <PageHeader title="Coupons" lede="Codes customers type at checkout, open from a link or QR, or pick from “View offers” when a coupon is public. The discount comes off the food, before delivery and GST.">
         <Link href="/admin/coupons/new" className={btnPrimary}>New coupon</Link>
       </PageHeader>
       {rows.length === 0 ? (
@@ -41,12 +42,13 @@ export default async function CouponsPage() {
             <tbody className="divide-y divide-line">
               {rows.map((c) => {
                 const u = usage.get(c.id);
-                const live = c.isActive && (!c.endsAt || c.endsAt > now) && (!c.startsAt || c.startsAt <= now);
+                const live = couponLive(c, now);
                 return (
                   <tr key={c.id} className="align-top">
                     <td className="px-3 py-2">
                       <Link href={`/admin/coupons/${c.id}`} className="font-mono font-semibold text-berry hover:underline">{c.code}</Link>
-                      {c.description && <span className="block text-xs text-muted">{c.description}</span>}
+                      {c.isPublic && <span className="ml-2 rounded-full bg-berry/10 px-2 py-0.5 text-[10px] font-bold uppercase text-berry">Public</span>}
+                      {(c.publicText || c.description) && <span className="block max-w-[16rem] text-xs text-muted">{c.publicText || c.description}</span>}
                     </td>
                     <td className="px-3 py-2">
                       {describeCoupon({ ...c, kind: c.kind as "percent" | "flat" })}
@@ -62,9 +64,7 @@ export default async function CouponsPage() {
                     </td>
                     <td className="px-3 py-2">{live ? <span className="text-veg">Live</span> : <span className="text-muted">{c.isActive ? "Not in dates" : "Off"}</span>}</td>
                     <td className="px-3 py-2 text-right">
-                      <Link href={`/admin/coupons/${c.id}#share`} className="whitespace-nowrap rounded-full border border-line px-3 py-1 text-xs font-semibold text-berry hover:bg-paper" aria-label={`Share ${c.code}: link and QR code`}>
-                        Share · QR
-                      </Link>
+                      <CouponDetailsButton id={c.id} code={c.code} />
                     </td>
                   </tr>
                 );
