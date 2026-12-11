@@ -5,6 +5,8 @@ import { DAY_NAMES, formatHours } from "@seiketsu/core/store-hours";
 import { CartProvider } from "@/lib/cart";
 import { getStore } from "@/lib/server/catalog";
 import { activeOutlets, shortName } from "@/lib/server/outlets";
+import { LoginOverlay } from "@/components/site/login-overlay";
+import { codeLoginReady } from "@/lib/server/whatsapp-login";
 import { getCustomer } from "@/lib/server/customer-auth";
 import { whatsappLink } from "@/lib/format";
 import { CartButton, CartDrawer, MobileCartBar } from "@/components/site/cart-drawer";
@@ -28,8 +30,11 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const notice = store.closureMessage ?? (!store.isOpenNow && store.hours ? "We're closed right now. Browse the menu and order when we open." : null) ?? store.announcement;
   const accountLabel = customer ? "Account" : "Sign in";
 
+  const loginOverlay = !LANDING_ONLY && !customer && env.messaging.mode !== "disabled" && env.messaging.codesAvailable && await codeLoginReady();
+
   return (
     <CartProvider>
+      <LoginOverlay enabled={loginOverlay}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:shadow">Skip to content</a>
       {notice && (
         <div className="bg-butter px-4 py-2 text-center text-sm text-ink" role="status">
@@ -129,6 +134,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           </div>
         </div>
       </footer>
+      </LoginOverlay>
     </CartProvider>
   );
 }

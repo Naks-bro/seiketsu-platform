@@ -12,7 +12,13 @@ export async function POST(req: Request) {
     const input = body.parse(await readJson(req));
     return NextResponse.json(await requestOtp({ ...input, ip: await clientIp() }));
   } catch (err) {
-    if (err instanceof AuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof AuthError) {
+      const retry = err.retryAfterSeconds;
+      return NextResponse.json({ error: err.message, retryAfterSeconds: retry }, {
+        status: err.status,
+        headers: retry ? { "Retry-After": String(retry) } : undefined,
+      });
+    }
     return handleError(err);
   }
 }

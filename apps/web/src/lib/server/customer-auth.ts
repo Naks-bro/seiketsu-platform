@@ -6,13 +6,14 @@ import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { consentEvents, customers, getDb, otpChallenges } from "@seiketsu/db";
 import { generateOtp, hashOtp, otpMatches } from "@seiketsu/core/messaging";
 import { env, sessionSecret } from "./env";
-import { rateLimit } from "./rate-limit";
+import { rateLimit, reserveCooldown } from "./rate-limit";
 import { sendMessage } from "./messaging/send";
 
 const COOKIE = "sk_customer";
 const MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 const OTP_TTL_MS = 10 * 60_000;
 const MAX_ATTEMPTS = 5;
+const OTP_RESEND_SECONDS = 30;
 /** Hard stop against OTP-pumping fraud: total codes sent per day across the site. */
 const configuredOtpCap = Number(process.env.OTP_DAILY_CAP ?? 30);
 const DAILY_OTP_CAP = Number.isSafeInteger(configuredOtpCap) && configuredOtpCap >= 0 ? configuredOtpCap : 30;
@@ -21,6 +22,7 @@ export class AuthError extends Error {
   constructor(
     message: string,
     public status = 400,
+    public retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -37,11 +39,12 @@ export type Customer = {
 
 export async function requestOtp(args: { phone: string; ip: string; channel?: "whatsapp" | "sms" }) {
   const { phone, ip } = args;
+  const wait = await reserveCooldown(`otp:rolling:${phone}`, OTP_RESEND_SECONDS);
+  if (wait) throw new AuthError("Please wait before requesting another code.", 429, wait);
   const checks = await Promise.all([
     rateLimit(`otp:phone:${phone}`, 3, 600),
     rateLimit(`otp:phone-day:${phone}`, 10, 86_400),
     rateLimit(`otp:ip:${ip}`, 10, 3600),
-    rateLimit(`otp:cooldown:${phone}`, 1, 30),
   ]);
   if (checks.includes(false)) throw new AuthError("Too many codes requested. Please wait a few minutes and try again.", 429);
   if (!(await rateLimit("otp:global", DAILY_OTP_CAP, 86_400))) {
@@ -57,14 +60,14 @@ export async function requestOtp(args: { phone: string; ip: string; channel?: "w
     .returning({ id: otpChallenges.id });
   await db.update(otpChallenges).set({ codeHash: hashOtp(sessionSecret(), c.id, code) }).where(eq(otpChallenges.id, c.id));
 
-  if (testCode) return { challengeId: c.id, channel: "whatsapp" as const, resendAfterSeconds: 30 };
+  if (testCode) return { challengeId: c.id, channel: "whatsapp" as const, resendAfterSeconds: OTP_RESEND_SECONDS };
   const sent = await sendMessage({ kind: "otp", to: phone, vars: { code }, channel: args.channel ?? "whatsapp" });
   if (sent.status !== "sent") {
     console.error("[otp] could not send", sent.error);
     throw new AuthError("We could not send a code right now. Please check out as a guest.", 503);
   }
   await db.update(otpChallenges).set({ channel: sent.channel }).where(eq(otpChallenges.id, c.id));
-  return { challengeId: c.id, channel: sent.channel, resendAfterSeconds: 30 };
+  return { challengeId: c.id, channel: sent.channel, resendAfterSeconds: OTP_RESEND_SECONDS };
 }
 
 export async function verifyOtp(args: { challengeId: string; code: string; ip: string }) {

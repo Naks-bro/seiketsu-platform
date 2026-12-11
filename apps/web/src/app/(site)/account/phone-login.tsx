@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 const CODE_LENGTH = 6;
 
@@ -10,14 +10,17 @@ type Sent = { challengeId: string; resendAfterSeconds: number };
 async function post(url: string, body: unknown) {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.fieldErrors ? Object.values(data.fieldErrors)[0] : data.error ?? "Something went wrong.");
+  if (!res.ok) throw Object.assign(new Error(data.fieldErrors ? Object.values(data.fieldErrors)[0] : data.error ?? "Something went wrong."), { retryAfterSeconds: data.retryAfterSeconds });
   return data;
 }
 
 /**
  * Phone login: the customer enters their mobile number, gets a 6-digit code on WhatsApp, and types it here.
  */
-export function PhoneLogin() {
+export function PhoneLogin({ onSuccess }: { onSuccess?: () => void } = {}) {
+  const id = useId();
+  const inFlight = useRef(false);
+  const [resendAt, setResendAt] = useState(0);
   const router = useRouter();
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -30,37 +33,54 @@ export function PhoneLogin() {
   const digits = phone.replace(/\D/g, "").slice(-10);
 
   useEffect(() => {
-    if (wait <= 0) return;
-    const t = setTimeout(() => setWait((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [wait]);
+    if (!resendAt) return;
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      setWait(remaining);
+      if (!remaining) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [resendAt]);
+
+  function startTimer(seconds: number) {
+    setWait(seconds);
+    setResendAt(Date.now() + seconds * 1000);
+  }
 
   async function sendCode() {
+    if (inFlight.current || digits.length !== 10 || Date.now() < resendAt) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
       const r: Sent = await post("/api/auth/otp/request", { phone: digits });
       setSent(r);
       setCode("");
-      setWait(r.resendAfterSeconds);
+      startTimer(r.resendAfterSeconds);
       setTimeout(() => codeRef.current?.focus(), 50);
     } catch (e) {
-      setError((e as Error).message);
+      const failure = e as Error & { retryAfterSeconds?: number };
+      if (failure.retryAfterSeconds) startTimer(failure.retryAfterSeconds);
+      setError(failure.message);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
 
   async function verify(value = code) {
-    if (!sent || value.length < CODE_LENGTH) return;
+    if (inFlight.current || !sent || value.length < CODE_LENGTH) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
       await post("/api/auth/otp/verify", { challengeId: sent.challengeId, code: value });
+      onSuccess?.();
       router.refresh();
     } catch (err) {
       setError((err as Error).message);
       setCode("");
+      inFlight.current = false;
       setBusy(false);
       codeRef.current?.focus();
     }
@@ -78,13 +98,13 @@ export function PhoneLogin() {
             className="space-y-4 p-6"
           >
             <div>
-              <label htmlFor="phone" className="block text-sm font-semibold">Mobile number</label>
+              <label htmlFor={`${id}-phone`} className="block text-sm font-semibold">Mobile number</label>
               <p className="mt-0.5 text-xs text-muted">We&apos;ll send a 6-digit code to this number on WhatsApp.</p>
             </div>
             <div className="flex overflow-hidden rounded-2xl border border-line bg-cream focus-within:border-berry">
               <span className="grid place-items-center border-r border-line px-4 text-sm font-medium text-muted">+91</span>
               <input
-                id="phone"
+                id={`${id}-phone`}
                 inputMode="numeric"
                 autoComplete="tel-national"
                 value={phone}
@@ -97,11 +117,11 @@ export function PhoneLogin() {
             </div>
             <button
               type="submit"
-              disabled={busy || digits.length !== 10}
+              disabled={busy || wait > 0 || digits.length !== 10}
               className="flex w-full items-center justify-center gap-2.5 rounded-full bg-[#25d366] py-3.5 font-semibold text-[#0b3d1f] shadow-sm transition hover:brightness-95 disabled:opacity-50"
             >
               <WhatsAppIcon className="size-5" />
-              {busy ? "Sending…" : "Send code on WhatsApp"}
+              {busy ? "Sending…" : wait > 0 ? `Try again in ${wait}s` : "Send code on WhatsApp"}
             </button>
           </form>
         ) : (
@@ -122,11 +142,11 @@ export function PhoneLogin() {
               </p>
             </div>
 
-            <label htmlFor="code" className="sr-only">6-digit code</label>
+            <label htmlFor={`${id}-code`} className="sr-only">6-digit code</label>
             <div className="group relative">
               <input
                 ref={codeRef}
-                id="code"
+                id={`${id}-code`}
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 maxLength={CODE_LENGTH}

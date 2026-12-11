@@ -187,7 +187,7 @@ describe("phone login", () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(now);
     try {
       await requestCode("9333333333", "3.3.3.1");
-      await expect(auth.requestOtp({ phone: "9333333333", ip: "3.3.3.2" })).rejects.toThrow(/Too many/);
+      await expect(auth.requestOtp({ phone: "9333333333", ip: "3.3.3.2" })).rejects.toMatchObject({ status: 429, retryAfterSeconds: 30 });
     } finally {
       clock.mockRestore();
     }
