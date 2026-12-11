@@ -19,7 +19,7 @@ import {
 } from "@seiketsu/core/wa-bot";
 import { getStore } from "./catalog";
 import { env } from "./env";
-import { rateLimit } from "./rate-limit";
+import { rateLimit, reserveWhatsAppServiceReply } from "./rate-limit";
 import { recordOutbound, requestHuman, staffHolding, waOutletId, type Conversation } from "./wa-desk";
 import { sendInteractive, sendText } from "./wa-meta";
 
@@ -57,6 +57,9 @@ export type FreeSend = {
 
 /** Sends a free reply (text or buttons) and logs it at zero cost, also in the customer's chat. Callers check the 24-hour window. */
 export async function sendFreeText(a: FreeSend) {
+  if (!(await reserveWhatsAppServiceReply())) {
+    return { id: "", channel: "whatsapp" as const, status: "skipped" as const, error: "Monthly WhatsApp service reply allowance reached" };
+  }
   const db = await getDb();
   const [row] = await db
     .insert(messageLog)

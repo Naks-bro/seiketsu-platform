@@ -14,7 +14,8 @@ const MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 const OTP_TTL_MS = 10 * 60_000;
 const MAX_ATTEMPTS = 5;
 /** Hard stop against OTP-pumping fraud: total codes sent per day across the site. */
-const DAILY_OTP_CAP = Number(process.env.OTP_DAILY_CAP ?? 300);
+const configuredOtpCap = Number(process.env.OTP_DAILY_CAP ?? 30);
+const DAILY_OTP_CAP = Number.isSafeInteger(configuredOtpCap) && configuredOtpCap >= 0 ? configuredOtpCap : 30;
 
 export class AuthError extends Error {
   constructor(
@@ -40,10 +41,12 @@ export async function requestOtp(args: { phone: string; ip: string; channel?: "w
     rateLimit(`otp:phone:${phone}`, 3, 600),
     rateLimit(`otp:phone-day:${phone}`, 10, 86_400),
     rateLimit(`otp:ip:${ip}`, 10, 3600),
-    rateLimit("otp:global", DAILY_OTP_CAP, 86_400),
+    rateLimit(`otp:cooldown:${phone}`, 1, 30),
   ]);
-  if (!checks[3]) throw new AuthError("Login by code is paused for now. Please try again later or check out as a guest.", 429);
   if (checks.includes(false)) throw new AuthError("Too many codes requested. Please wait a few minutes and try again.", 429);
+  if (!(await rateLimit("otp:global", DAILY_OTP_CAP, 86_400))) {
+    throw new AuthError("Login by code is paused for now. Please try again later or check out as a guest.", 429);
+  }
 
   const db = await getDb();
   const testCode = env.messaging.testLogins.get(phone);

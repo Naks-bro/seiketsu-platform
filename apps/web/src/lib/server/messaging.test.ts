@@ -183,8 +183,14 @@ describe("phone login", () => {
   });
 
   it("limits code requests per phone", async () => {
-    for (let i = 0; i < 3; i++) await requestCode("9333333333", `3.3.3.${i}`);
-    await expect(auth.requestOtp({ phone: "9333333333", ip: "3.3.3.9" })).rejects.toThrow(/Too many/);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      await requestCode("9333333333", "3.3.3.1");
+      await expect(auth.requestOtp({ phone: "9333333333", ip: "3.3.3.2" })).rejects.toThrow(/Too many/);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("records consent changes", async () => {

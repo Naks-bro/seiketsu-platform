@@ -6,6 +6,7 @@ import { fillTemplate, placeholderCount } from "@seiketsu/core/wa-template";
 import { phoneFromWhatsApp } from "@seiketsu/core/whatsapp-login";
 import { incomingMessages, intentOf, SERVICE_WINDOW_MS, type Incoming } from "@seiketsu/core/whatsapp-replies";
 import { STAFF_HOLD_MS } from "@seiketsu/core/wa-bot";
+import { reserveWhatsAppServiceReply } from "./rate-limit";
 import { env } from "./env";
 import { getMessagingSettings } from "./messaging/send";
 import { sendTemplate, sendText, templatesCached } from "./wa-meta";
@@ -138,6 +139,7 @@ export async function staffReply(conversationId: string, outletId: string, staff
   const [c] = await db.select().from(waConversations).where(and(eq(waConversations.id, conversationId), eq(waConversations.outletId, outletId)));
   if (!c) throw new DeskError("Conversation not found.");
   if (!windowOpenUntil(c)) throw new DeskError("The free 24-hour reply window has closed. Send a template instead.");
+  if (!(await reserveWhatsAppServiceReply())) throw new DeskError("Monthly WhatsApp service reply allowance reached.");
   let waMessageId: string | null = null;
   let error: string | null = null;
   try {
@@ -259,6 +261,7 @@ export async function staffTemplate(a: { conversationId: string; outletId: strin
   if (values.length < n || values.some((v) => !v)) throw new DeskError("Fill in every blank in the template.");
   if (values.some((v) => v.length > 300 || /[\n\t]| {5,}/.test(v))) throw new DeskError("Blanks must be short, single-line text.");
   const category = (["marketing", "utility", "authentication"].includes(t.category.toLowerCase()) ? t.category.toLowerCase() : "utility") as MessageCategory;
+  if (!env.messaging.paidTemplates) throw new DeskError("Paid WhatsApp templates are disabled.");
   const settings = await getMessagingSettings(a.outletId);
   const header = t.components.find((x) => x.type === "HEADER")?.text;
   const body = [header ? `*${header}*` : null, fillTemplate(bodyText, values)].filter(Boolean).join("\n");
