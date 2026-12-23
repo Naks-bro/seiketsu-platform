@@ -3,8 +3,9 @@
  * offered and extras that are gone are reported rather than guessed, and today's prices apply (the server re-prices
  * at checkout anyway).
  */
+import { lineDiet } from "@seiketsu/core/diet-filter";
 import type { CartLine } from "./cart";
-import type { CategoryDTO, MenuItemDTO } from "./types";
+import type { AddonDTO, CategoryDTO, MenuItemDTO } from "./types";
 
 export type PastItem = {
   menuItemId: string | null;
@@ -51,7 +52,7 @@ export function buildReorder(items: PastItem[], menu: CategoryDTO[]): Reorder {
     }
 
     const groups = item.addonGroups;
-    const picked: { id: string; name: string; pricePaise: number; icon: string | null; groupId: string }[] = [];
+    const picked: { id: string; name: string; pricePaise: number; icon: string | null; diet: AddonDTO["diet"]; groupId: string }[] = [];
     for (const a of past.addons) {
       const group = groups.find((g) => g.addons.some((x) => x.id === a.addonId));
       const now = group?.addons.find((x) => x.id === a.addonId);
@@ -63,7 +64,7 @@ export function buildReorder(items: PastItem[], menu: CategoryDTO[]): Reorder {
         out.changes.push(`${a.name} was left out: ${group.name} allows ${group.maxSelect} now.`);
         continue;
       }
-      if (!picked.some((p) => p.id === now.id)) picked.push({ id: now.id, name: now.name, pricePaise: now.pricePaise, icon: now.icon, groupId: group.id });
+      if (!picked.some((p) => p.id === now.id)) picked.push({ id: now.id, name: now.name, pricePaise: now.pricePaise, icon: now.icon, diet: now.diet, groupId: group.id });
     }
 
     const was = past.unitPricePaise + past.addons.reduce((s, a) => s + a.pricePaise, 0);
@@ -80,7 +81,7 @@ export function buildReorder(items: PastItem[], menu: CategoryDTO[]): Reorder {
       variantLabel: variant.label,
       unitPricePaise: variant.pricePaise,
       addOns: picked.map(({ id, name, pricePaise, icon }) => ({ id, name, pricePaise, icon })),
-      diet: variant.diet ?? item.diet,
+      diet: lineDiet(variant.diet ?? item.diet, picked),
       imageUrl: item.imageUrl,
       categorySlug: item.categorySlug,
     });

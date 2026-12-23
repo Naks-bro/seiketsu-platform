@@ -2,6 +2,8 @@
  * The team room: which updates staff get, how they read, and what a member's WhatsApp reply means.
  * Pure functions so they can be unit-tested.
  */
+import { DIET_LABEL } from "./diet-filter.ts";
+import type { Diet } from "./menu-parse.ts";
 import type { OrderStatus } from "./order-status.ts";
 import { findLoginCode } from "./whatsapp-login.ts";
 
@@ -68,7 +70,7 @@ export type TeamOrder = {
   tableLabel?: string | null;
   total: string;
   reason?: string | null;
-  items: { name: string; quantity: number }[];
+  items: { name: string; quantity: number; diet?: Diet | null }[];
 };
 
 /** One update as plain text; the first line works as an email subject. No phone number or address: this leaves the app. */
@@ -78,7 +80,7 @@ export function teamOrderText(change: TeamOrderChange, o: TeamOrder): string {
   const reason = o.reason ? `: ${o.reason}` : "";
   switch (change) {
     case "placed": {
-      const shown = o.items.slice(0, 8).map((i) => `${i.quantity} x ${i.name}`);
+      const shown = o.items.slice(0, 8).map((i) => `${i.quantity} x ${i.name}${i.diet ? ` (${DIET_LABEL[i.diet]})` : ""}`);
       if (o.items.length > 8) shown.push(`and ${o.items.length - 8} more`);
       return [`New ${kind} ${o.orderNumber} for ${o.total}`, [first, o.tableLabel].filter(Boolean).join(", "), ...shown].join("\n");
     }

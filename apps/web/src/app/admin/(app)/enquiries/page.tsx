@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/admin/ui";
 import { formatDateTime } from "@/lib/format";
 import { interestLabel } from "@seiketsu/core/enquiry";
 import { markEnquiryContactedAction } from "../../enquiry-actions";
+import { EnquiryNotes } from "./notes";
 
 export const metadata: Metadata = { title: "Enquiries" };
 
@@ -41,7 +42,7 @@ export default async function EnquiriesPage() {
           </ul>
 
           <div className="relative overflow-x-auto rounded-xl border border-line bg-white">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[980px] text-left text-sm">
               <thead className="bg-paper text-xs text-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2">When</th>
@@ -49,6 +50,7 @@ export default async function EnquiriesPage() {
                   <th scope="col" className="px-3 py-2">Name</th>
                   <th scope="col" className="px-3 py-2">Contact</th>
                   <th scope="col" className="px-3 py-2">Location &amp; message</th>
+                  <th scope="col" className="px-3 py-2">Notes (only staff see these)</th>
                   <th scope="col" className="px-3 py-2"><span className="sr-only">Status</span></th>
                 </tr>
               </thead>
@@ -65,6 +67,9 @@ export default async function EnquiriesPage() {
                     <td className="px-3 py-2">
                       {r.location}
                       {r.message && <span className="block max-w-sm whitespace-pre-line text-xs text-muted">“{r.message}”</span>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <EnquiryNotes enquiryId={r.id} name={r.name} notes={r.notes.map((n) => ({ id: n.id, body: n.body, by: n.authorName, at: formatDateTime(n.createdAt) }))} />
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
                       {r.contactedAt ? (

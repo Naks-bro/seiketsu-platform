@@ -8,7 +8,7 @@ import { ADDON_ICONS } from "@seiketsu/core/extras";
 import { isDemoOutlet } from "@/lib/server/demo-mode";
 import { can, requireStaff } from "@/lib/server/auth";
 import { audit } from "@/lib/server/audit";
-import { saveMenuItem } from "@/lib/server/menu-admin";
+import { saveMenuItem, setDiet } from "@/lib/server/menu-admin";
 
 export type MenuSaveResult = { ok?: true; id?: string; error?: string; fieldErrors?: Record<string, string>; problems?: string[] };
 
@@ -90,4 +90,17 @@ export async function saveAddonAction(_prev: { error?: string; ok?: string } | u
   await audit(db, { actorId: staff.id, outletId: staff.outletId, action: "addon.save", entity: "addon", entityId: parsed.data.addonId, data: parsed.data });
   revalidatePath("/", "layout");
   return { ok: "Saved" };
+}
+
+const dietInput = z.object({ target: z.enum(["dish", "option", "extra"]), id: z.string().uuid(), diet: z.enum(["veg", "egg", "non_veg", ""]) });
+
+/** One-tap veg / egg / non-veg switch on the menu page. An empty diet turns the tag off. */
+export async function setDietAction(form: FormData) {
+  const staff = await requireStaff();
+  if (!can.manageMenu(staff)) throw new Error("You do not have permission to edit the menu.");
+  if (await isDemoOutlet(staff.outletId)) return; // shared with the real menu
+  const { target, id, diet } = dietInput.parse(Object.fromEntries(form));
+  if (!(await setDiet(target, id, diet || null))) return;
+  await audit(await getDb(), { actorId: staff.id, outletId: staff.outletId, action: "menu.diet", entity: target === "dish" ? "menu_item" : target === "option" ? "menu_item_variant" : "addon", entityId: id, data: { diet: diet || null } });
+  revalidatePath("/", "layout");
 }

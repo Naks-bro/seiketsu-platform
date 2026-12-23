@@ -42,3 +42,23 @@ export function allowedAddon(addon: Marked, f: DietFilter) {
   const want = wantedDiet(f);
   return want === null || want !== "veg" || addon.diet === "veg";
 }
+
+export const DIET_LABEL: Record<Diet, string> = { veg: "Veg", egg: "Egg", non_veg: "Non-veg" };
+
+/** What one ordered line is, extras included: a veg bowl with chicken added is non-veg. */
+export function lineDiet(base: Diet | null, extras: Marked[]): Diet | null {
+  const all = [base, ...extras.map((e) => e.diet)];
+  if (all.includes("non_veg")) return "non_veg";
+  if (all.includes("egg")) return "egg";
+  return base;
+}
+
+/**
+ * Stores tags one way only: on the dish when every option is the same, otherwise on each option.
+ * Without this an old tag on an option would quietly override the one just set on the dish.
+ */
+export function settleDiets(dish: Diet | null, options: (Diet | null)[]): { dish: Diet | null; options: (Diet | null)[] } {
+  const full = options.map((o) => o ?? dish);
+  const same = full.every((d) => d === full[0]);
+  return same ? { dish: full.length ? full[0] : dish, options: full.map(() => null) } : { dish: null, options: full };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedAddon, allowedVariants, itemDiets, matchesDiet } from "./diet-filter";
+import { allowedAddon, allowedVariants, itemDiets, lineDiet, matchesDiet, settleDiets } from "./diet-filter";
 import { extractPincodes, isServiceable, mergePincodes, pickOutletForPincode } from "./delivery-area";
 import { EXTRA_GROUPS, extraPlacement } from "./extras";
 
@@ -94,5 +94,20 @@ describe("choosing the outlet for a pincode", () => {
     expect(pickOutletForPincode([versova, everywhere], "110001", "versova")?.slug).toBe("cloud");
     expect(pickOutletForPincode([{ ...versova, deliveryEnabled: false }], "400061", null)).toBeNull();
     expect(pickOutletForPincode([versova], "999", null)).toBeNull();
+  });
+});
+
+describe("diet tags", () => {
+  it("counts extras towards the line", () => {
+    expect(lineDiet("veg", [{ diet: "non_veg" }])).toBe("non_veg");
+    expect(lineDiet("veg", [{ diet: "egg" }, { diet: "veg" }])).toBe("egg");
+    expect(lineDiet("veg", [{ diet: null }])).toBe("veg");
+    expect(lineDiet(null, [{ diet: "veg" }])).toBeNull(); // still not known to be veg
+  });
+  it("keeps one tag on the dish, or one on each option when they differ", () => {
+    expect(settleDiets("egg", [null, null])).toEqual({ dish: "egg", options: [null, null] });
+    expect(settleDiets(null, ["veg", "veg"])).toEqual({ dish: "veg", options: [null, null] });
+    expect(settleDiets("veg", [null, "non_veg"])).toEqual({ dish: null, options: ["veg", "non_veg"] });
+    expect(settleDiets(null, ["veg", null])).toEqual({ dish: null, options: ["veg", null] });
   });
 });

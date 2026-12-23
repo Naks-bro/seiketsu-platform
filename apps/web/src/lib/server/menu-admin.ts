@@ -1,8 +1,9 @@
 import "server-only";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, asc, eq, inArray, like } from "drizzle-orm";
 import { z } from "zod";
-import { addonGroups, getDb, menuItemAddonGroups, menuItems, menuItemVariants, menuImages, outletMenuItems } from "@seiketsu/db";
-import { slugify } from "@seiketsu/core/menu-parse";
+import { addonGroups, addons, getDb, menuItemAddonGroups, menuItems, menuItemVariants, menuImages, outletMenuItems } from "@seiketsu/db";
+import { settleDiets } from "@seiketsu/core/diet-filter";
+import { slugify, type Diet } from "@seiketsu/core/menu-parse";
 
 /** An optional whole number, e.g. kcal or grams. Decimals like 32.5 are rounded rather than rejected. */
 const optInt = (max: number) =>
@@ -29,6 +30,8 @@ export const variantInput = z.object({
   fatG: optInt(500),
   fibreG: optInt(500),
   isActive: z.boolean(),
+  /** "" follows the dish; left out keeps what is saved */
+  diet: z.enum(["veg", "egg", "non_veg", ""]).optional(),
 });
 
 export const itemInput = z.object({
@@ -70,11 +73,13 @@ export async function saveMenuItem(raw: unknown, outletId: string) {
   const slug = input.id ? undefined : await uniqueSlug(input.name);
 
   return db.transaction(async (tx) => {
+    const existing = input.id ? await tx.select({ id: menuItemVariants.id, diet: menuItemVariants.diet }).from(menuItemVariants).where(eq(menuItemVariants.menuItemId, input.id)) : [];
+    const tags = settleDiets(input.diet, input.variants.map((v) => (v.diet === undefined ? (existing.find((e) => e.id === v.id)?.diet ?? null) : v.diet || null)));
     const fields = {
       name: input.name,
       categoryId: input.categoryId,
       description: input.description,
-      diet: input.diet,
+      diet: tags.dish,
       imageUrl: input.imageUrl,
       ...(input.showOnMenu ? { needsReview: false, reviewNotes: null } : {}),
     };
@@ -87,12 +92,12 @@ export async function saveMenuItem(raw: unknown, outletId: string) {
       itemId = c.id;
     }
 
-    const existing = await tx.select({ id: menuItemVariants.id }).from(menuItemVariants).where(eq(menuItemVariants.menuItemId, itemId));
     const owned = new Set(existing.map((e) => e.id));
     const kept = new Set<string>();
     for (const [sort, v] of input.variants.entries()) {
       const values = {
         label: v.label,
+        diet: tags.options[sort],
         portionAmount: v.portionAmount,
         portionUnit: v.portionAmount ? v.portionUnit : null,
         pricePaise: Math.round(v.priceRupees * 100),
@@ -124,6 +129,31 @@ export async function saveMenuItem(raw: unknown, outletId: string) {
       .values({ outletId, menuItemId: itemId, isAvailable: input.showOnMenu })
       .onConflictDoUpdate({ target: [outletMenuItems.outletId, outletMenuItems.menuItemId], set: input.showOnMenu ? { isAvailable: true } : {} });
     return itemId;
+  });
+}
+
+export type DietTarget = "dish" | "option" | "extra";
+
+/** Sets or clears one veg / egg / non-veg tag. False when there is no such dish, option or extra. */
+export async function setDiet(target: DietTarget, id: string, diet: Diet | null) {
+  const db = await getDb();
+  if (target === "extra") return (await db.update(addons).set({ diet }).where(eq(addons.id, id)).returning({ id: addons.id })).length > 0;
+  return db.transaction(async (tx) => {
+    const [option] = target === "option" ? await tx.select({ itemId: menuItemVariants.menuItemId }).from(menuItemVariants).where(eq(menuItemVariants.id, id)) : [];
+    const itemId = target === "dish" ? id : option?.itemId;
+    if (!itemId) return false;
+    const [dish] = await tx.select({ diet: menuItems.diet }).from(menuItems).where(eq(menuItems.id, itemId)).for("update");
+    if (!dish) return false;
+    if (target === "dish") {
+      await tx.update(menuItems).set({ diet }).where(eq(menuItems.id, itemId));
+      await tx.update(menuItemVariants).set({ diet: null }).where(eq(menuItemVariants.menuItemId, itemId));
+      return true;
+    }
+    // Every option gets its own tag, so clearing one shows as cleared and the others keep theirs.
+    const options = await tx.select({ id: menuItemVariants.id, diet: menuItemVariants.diet }).from(menuItemVariants).where(eq(menuItemVariants.menuItemId, itemId)).orderBy(asc(menuItemVariants.sort));
+    for (const o of options) await tx.update(menuItemVariants).set({ diet: o.id === id ? diet : (o.diet ?? dish.diet) }).where(eq(menuItemVariants.id, o.id));
+    await tx.update(menuItems).set({ diet: null }).where(eq(menuItems.id, itemId));
+    return true;
   });
 }
 

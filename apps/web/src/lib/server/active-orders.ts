@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb, orderItemAddons, orderItems, orders } from "@seiketsu/db";
+import type { Diet } from "@seiketsu/core/menu-parse";
 import { ACTIVE_STATUSES } from "@seiketsu/core/order-status";
 
 export type Ticket = {
@@ -13,7 +14,7 @@ export type Ticket = {
   tableLabel: string | null;
   notes: string | null;
   placedAt: string;
-  items: { id: string; name: string; variant: string | null; quantity: number; note: string | null; addons: string[] }[];
+  items: { id: string; name: string; variant: string | null; diet: Diet | null; quantity: number; note: string | null; addons: string[] }[];
 };
 
 /** Paid orders the kitchen still has to deal with, oldest first. */
@@ -46,6 +47,7 @@ export async function activeTickets(outletId: string): Promise<Ticket[]> {
         id: i.id,
         name: i.itemName,
         variant: i.variantLabel,
+        diet: i.diet,
         quantity: i.quantity,
         note: i.note,
         addons: addons.filter((a) => a.orderItemId === i.id).map((a) => a.name),

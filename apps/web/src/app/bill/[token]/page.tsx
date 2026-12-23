@@ -10,6 +10,7 @@ import { env } from "@/lib/server/env";
 import { businessLabel, LEGAL } from "@/lib/legal";
 import { rupeesInWords } from "@/lib/amount-words";
 import { formatBillDate, formatINR } from "@/lib/format";
+import { DietMark } from "@/components/diet-mark";
 import { PrintButton } from "./print-button";
 
 export const metadata: Metadata = { title: "Bill", robots: { index: false } };
@@ -34,8 +35,8 @@ export default async function BillPage({ params }: { params: Promise<{ token: st
       taxSnapshot: { enabled: demoGst, gstin: demoGst ? "27XXXXX0000X0ZX (sample)" : null, rateBps: demoGst ? 500 : 0, inclusive: false },
     },
     items: [
-      { id: "1", itemName: "Grilled Chicken Bowl", variantLabel: null, addons: [], quantity: 1, unitPricePaise: 39900, lineTotalPaise: 39900 },
-      { id: "2", itemName: "Fresh Lime Cooler", variantLabel: "Regular", addons: [], quantity: 2, unitPricePaise: 11950, lineTotalPaise: 23900 },
+      { id: "1", itemName: "Grilled Chicken Bowl", diet: "non_veg" as const, variantLabel: null, addons: [], quantity: 1, unitPricePaise: 39900, lineTotalPaise: 39900 },
+      { id: "2", itemName: "Fresh Lime Cooler", diet: "veg" as const, variantLabel: "Regular", addons: [], quantity: 2, unitPricePaise: 11950, lineTotalPaise: 23900 },
     ],
     payments: [{ status: "captured", method: "UPI", razorpayPaymentId: "DEMO-PAYMENT" }],
   } : await loadOrder({ token });
@@ -122,7 +123,7 @@ export default async function BillPage({ params }: { params: Promise<{ token: st
                 <tr key={i.id} className="border-b border-line align-top">
                   <td className="py-2.5 text-muted">{n + 1}</td>
                   <td className="py-2.5 pr-2">
-                    <span className="font-medium text-ink">{i.itemName}</span>
+                    <span className="mr-1.5 inline-flex align-[-1px]"><DietMark diet={i.diet} size={12} /></span><span className="font-medium text-ink">{i.itemName}</span>
                     {i.variantLabel && <span className="text-muted">, {i.variantLabel}</span>}
                     {i.addons.map((a) => (
                       <span key={a.id} className="block text-xs text-muted">+ {a.name} ({formatINR(a.pricePaise)})</span>

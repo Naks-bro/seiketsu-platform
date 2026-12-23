@@ -733,6 +733,20 @@ export const enquiries = pgTable(
   (t) => [index("enquiries_outlet_created").on(t.outletId, t.createdAt)],
 ).enableRLS();
 
+/** Staff-only follow-up notes on an enquiry. The writer's name is kept as it was. */
+export const enquiryNotes = pgTable(
+  "enquiry_notes",
+  {
+    id: id(),
+    enquiryId: uuid("enquiry_id").notNull().references(() => enquiries.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    authorId: uuid("author_id").references(() => staffUsers.id),
+    authorName: text("author_name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("enquiry_notes_enquiry").on(t.enquiryId, t.createdAt)],
+).enableRLS();
+
 /** Meal subscription plans, written by the owner in Admin › Subscriptions › Plans. */
 export const subscriptionPlans = pgTable(
   "subscription_plans",

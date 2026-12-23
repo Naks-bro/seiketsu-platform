@@ -18,6 +18,8 @@ type Variant = {
   fatG: string;
   fibreG: string;
   isActive: boolean;
+  /** "" follows the dish's own mark */
+  diet: "" | "veg" | "egg" | "non_veg";
 };
 
 export type EditorItem = {
@@ -142,7 +144,7 @@ export function ItemEditor({ item, categories }: { item: EditorItem; categories:
             <label className="block space-y-1 text-sm">
               Veg / non-veg mark
               <select value={form.diet} onChange={(e) => set("diet", e.target.value as EditorItem["diet"])} className={field} aria-invalid={!!err("diet")}>
-                <option value="">Not shown</option>
+                <option value="">{form.variants.some((v) => v.diet) ? "Set on each size below" : "Not shown"}</option>
                 <option value="veg">Veg</option>
                 <option value="egg">Contains egg</option>
                 <option value="non_veg">Non-veg</option>
@@ -163,7 +165,7 @@ export function ItemEditor({ item, categories }: { item: EditorItem; categories:
             <button
               type="button"
               className={btnGhost}
-              onClick={() => set("variants", [...form.variants, { label: "", portionAmount: "", portionUnit: "g", priceRupees: "", kcal: "", proteinG: "", carbsG: "", fatG: "", fibreG: "", isActive: true }])}
+              onClick={() => set("variants", [...form.variants, { label: "", portionAmount: "", portionUnit: "g", priceRupees: "", kcal: "", proteinG: "", carbsG: "", fatG: "", fibreG: "", isActive: true, diet: "" }])}
             >
               Add a size
             </button>
@@ -205,6 +207,17 @@ export function ItemEditor({ item, categories }: { item: EditorItem; categories:
                   </button>
                 </div>
               </div>
+              {(form.variants.length > 1 || v.diet) && (
+                <label className="block space-y-1 text-sm sm:w-1/2">
+                  Veg / non-veg mark
+                  <select value={v.diet} onChange={(e) => setVariant(i, { diet: e.target.value as Variant["diet"] })} className={field} aria-invalid={!!err(`variants.${i}.diet`)}>
+                    <option value="">Same as the dish</option>
+                    <option value="veg">Veg</option>
+                    <option value="egg">Contains egg</option>
+                    <option value="non_veg">Non-veg</option>
+                  </select>
+                </label>
+              )}
               <div className="grid grid-cols-5 gap-2">
                 {NUTRITION.map(([k, label]) => (
                   <label key={k} className="block space-y-1 text-xs text-muted">

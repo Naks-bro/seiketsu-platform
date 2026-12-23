@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, like, ne, or, sql } from "drizzle-orm";
 import {
-  areaRequests, couponRedemptions, coupons, customers, deliveryZones, enquiries, getDb, ingredients, invoiceCounters, invoices, loyaltyLedger,
+  areaRequests, couponRedemptions, coupons, customers, deliveryZones, enquiries, enquiryNotes, getDb, ingredients, invoiceCounters, invoices, loyaltyLedger,
   menuItems, menuItemVariants, messageLog, orderEvents, orderItemAddons, orderItems, orders, outletMenuItems, outlets, payments, recipeLines, refunds,
   staffRoles, stockMovements, storeSettings, subscriptionDeliveries, subscriptionPayments, subscriptionPlans, subscriptions, suppliers, teamMembers,
   teamPosts, ticketMessages, tickets, waConversations, waMessages, type Db,
@@ -55,7 +55,7 @@ type Dish = { menuItemId: string; variantId: string; name: string; label: string
 
 async function dishesOf(tx: Tx | Db, outletId: string): Promise<Dish[]> {
   return tx
-    .select({ menuItemId: menuItems.id, variantId: menuItemVariants.id, name: menuItems.name, label: menuItemVariants.label, diet: menuItems.diet, price: menuItemVariants.pricePaise })
+    .select({ menuItemId: menuItems.id, variantId: menuItemVariants.id, name: menuItems.name, label: menuItemVariants.label, diet: sql<Dish["diet"]>`coalesce(${menuItemVariants.diet}, ${menuItems.diet})`, price: menuItemVariants.pricePaise })
     .from(menuItemVariants)
     .innerJoin(menuItems, eq(menuItems.id, menuItemVariants.menuItemId))
     .innerJoin(outletMenuItems, and(eq(outletMenuItems.menuItemId, menuItems.id), eq(outletMenuItems.outletId, outletId)))
@@ -198,7 +198,7 @@ async function fillDemo(tx: Tx, fromOutletId: string, ownerId: string): Promise<
       mRows.push({ outletId, orderId: id, customerId: who.id, channel: "email", kind: "order_placed", category: "utility", recipient: who.email!, provider: "demo", status: "delivered", vars, createdAt: at });
     }
     if (n >= plan.length - 16) {
-      const text = (s: OrderStatus) => teamOrderText(s, { ...row, total: rupees(total), reason: p.reason, items: lines.map((l) => ({ name: l.dish.name, quantity: l.quantity })) });
+      const text = (s: OrderStatus) => teamOrderText(s, { ...row, total: rupees(total), reason: p.reason, items: lines.map((l) => ({ name: l.dish.name, quantity: l.quantity, diet: l.dish.diet })) });
       tRows.push({ outletId, event: "new_order", body: text("placed"), source: "system", orderId: id, dedupeKey: `order:${id}:placed`, createdAt: at });
       const ev = teamEventFor(p.status);
       if (p.status !== "placed" && ev) tRows.push({ outletId, event: ev, body: text(p.status), source: "system", orderId: id, dedupeKey: `order:${id}:${p.status}`, createdAt: end ?? new Date(p.at + 5 * MIN) });
@@ -265,10 +265,11 @@ async function fillDemo(tx: Tx, fromOutletId: string, ownerId: string): Promise<
   }
   const help: [string, string, string, string, number][] = [["Missing juice in my order", "order", "open", "high", 1], ["Pause my plan for a week", "subscription", "waiting", "normal", 2], ["Loved the new wrap", "feedback", "resolved", "normal", 6]];
   for (const [subject, category, status, priority, i] of help) await insertTicket(tx, outletId, people[i], { subject, category, status, priority });
-  await tx.insert(enquiries).values([
+  const [lunch] = await tx.insert(enquiries).values([
     { outletId, name: people[8].name, phone: people[8].phone, email: people[8].email!, location: "Andheri East", interest: "corporate", message: "Lunch for 25 people every Friday", createdAt: daysAgo(1) },
     { outletId, name: people[9].name, phone: people[9].phone, email: people[9].email!, location: "Bandra", interest: "subscriptions", message: "Do you have a high-protein plan?", contactedAt: daysAgo(1), createdAt: daysAgo(3) },
-  ]);
+  ]).returning();
+  await tx.insert(enquiryNotes).values({ enquiryId: lunch.id, body: "Called. Wants a tasting before deciding. Send the bulk menu.", authorId: ownerId, authorName: "Priya (sample)" });
   await tx.insert(areaRequests).values([["400050", "Bandra West"], ["400050", "Bandra West"], ["400050", "Pali Hill"], ["400076", "Powai"]].map(([pincode, area], i) => ({ outletId, pincode, area, name: people[10 + i].name, phone: people[10 + i].phone, createdAt: daysAgo(i + 1) })));
   return outletId;
 }

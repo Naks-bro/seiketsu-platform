@@ -21,6 +21,7 @@ import {
   refunds,
   type Db,
 } from "@seiketsu/db";
+import { lineDiet } from "@seiketsu/core/diet-filter";
 import { cartLineSchema, indianMobile, type CheckoutData } from "@seiketsu/core/checkout-schema";
 import { z } from "zod";
 import { checkTransition, REFUND_ON, type OrderStatus } from "@seiketsu/core/order-status";
@@ -311,7 +312,7 @@ export async function createCheckout(input: CheckoutData, opts: { sessionPhone?:
           variantId: l.variant.id,
           itemName: l.item.name,
           variantLabel: variantLabel(l.variant),
-          diet: l.variant.diet ?? l.item.diet,
+          diet: lineDiet(l.variant.diet ?? l.item.diet, l.addons),
           unitPricePaise: l.variant.pricePaise,
           quantity: l.line.quantity,
           lineTotalPaise: quote.lineTotalsPaise[i],
@@ -794,7 +795,7 @@ export async function createPosOrder(raw: unknown, staff: { id: string; outletId
           variantId: l.variant.id,
           itemName: l.item.name,
           variantLabel: variantLabel(l.variant),
-          diet: l.variant.diet ?? l.item.diet,
+          diet: lineDiet(l.variant.diet ?? l.item.diet, l.addons),
           unitPricePaise: l.variant.pricePaise,
           quantity: l.line.quantity,
           lineTotalPaise: quote.lineTotalsPaise[i],

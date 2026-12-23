@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useTransition } from "react";
+import { itemDiets, lineDiet } from "@seiketsu/core/diet-filter";
 import { computeQuote, type PricingSettings } from "@seiketsu/core/pricing";
-import type { CategoryDTO, MenuItemDTO } from "@/lib/types";
+import type { CategoryDTO, Diet, MenuItemDTO } from "@/lib/types";
 import { formatINR, fromPrice } from "@/lib/format";
 import { DietMark } from "@/components/diet-mark";
 import { posSaleAction, type PosResult } from "./actions";
@@ -14,6 +15,7 @@ type Line = {
   variantId: string;
   addOnIds: string[];
   name: string;
+  diet: Diet | null;
   detail: string;
   unitPaise: number;
   quantity: number;
@@ -61,7 +63,7 @@ export function PosScreen({ menu, pricing, staffName }: { menu: CategoryDTO[]; p
     setLines((ls) => {
       const found = ls.find((l) => l.key === key);
       if (found) return ls.map((l) => (l.key === key ? { ...l, quantity: Math.min(20, l.quantity + quantity) } : l));
-      return [...ls, { key, menuItemId: item.id, variantId, addOnIds, name: item.name, detail, unitPaise, quantity, note }];
+      return [...ls, { key, menuItemId: item.id, variantId, addOnIds, name: item.name, diet: lineDiet(v.diet ?? item.diet, extras), detail, unitPaise, quantity, note }];
     });
   }
 
@@ -169,7 +171,7 @@ export function PosScreen({ menu, pricing, staffName }: { menu: CategoryDTO[]; p
                 className="flex h-full min-h-24 w-full flex-col justify-between rounded-xl border border-line bg-white p-3 text-left hover:border-berry focus-visible:border-berry"
               >
                 <span className="flex items-start gap-2 font-medium leading-snug">
-                  <DietMark diet={item.diet} size={12} />
+                  <span className="flex gap-0.5 pt-1">{[...itemDiets(item)].map((d) => <DietMark key={d} diet={d} size={12} />)}</span>
                   {item.name}
                 </span>
                 <span className="mt-2 text-sm tabular-nums text-muted">
@@ -193,7 +195,7 @@ export function PosScreen({ menu, pricing, staffName }: { menu: CategoryDTO[]; p
               {lines.map((l) => (
                 <li key={l.key} className="flex items-start gap-3 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-snug">{l.name}</p>
+                    <p className="font-medium leading-snug"><span className="mr-1.5 inline-flex align-[-1px]"><DietMark diet={l.diet} size={12} /></span>{l.name}</p>
                     {l.detail && <p className="text-xs text-muted">{l.detail}</p>}
                     {l.note && <p className="text-xs">Note: {l.note}</p>}
                   </div>
@@ -292,7 +294,7 @@ function PickDialog({ item, onClose, onAdd }: { item: MenuItemDTO; onClose: () =
             <div className="grid gap-2 sm:grid-cols-2">
               {item.variants.map((x) => (
                 <label key={x.id} className={`flex min-h-12 cursor-pointer items-center justify-between rounded-xl border px-3 ${variantId === x.id ? "border-berry bg-berry/5" : "border-line"}`}>
-                  <span><input type="radio" name="v" checked={variantId === x.id} onChange={() => setVariantId(x.id)} className="mr-2 accent-[var(--color-berry)]" />{[x.label, x.portion].filter(Boolean).join(" · ") || "Regular"}</span>
+                  <span><input type="radio" name="v" checked={variantId === x.id} onChange={() => setVariantId(x.id)} className="mr-2 accent-[var(--color-berry)]" /><span className="mr-1.5 inline-flex align-[-1px]"><DietMark diet={x.diet ?? item.diet} size={12} /></span>{[x.label, x.portion].filter(Boolean).join(" · ") || "Regular"}</span>
                   <span className="tabular-nums">{formatINR(x.pricePaise)}</span>
                 </label>
               ))}
@@ -307,7 +309,7 @@ function PickDialog({ item, onClose, onAdd }: { item: MenuItemDTO; onClose: () =
                 <label key={a.id} className="flex min-h-11 cursor-pointer items-center justify-between rounded-xl border border-line px-3 text-sm">
                   <span>
                     <input type="checkbox" checked={extras.includes(a.id)} onChange={(e) => setExtras((xs) => (e.target.checked ? [...xs, a.id] : xs.filter((id) => id !== a.id)))} className="mr-2 accent-[var(--color-berry)]" />
-                    {a.name}
+                    <span className="mr-1.5 inline-flex align-[-1px]"><DietMark diet={a.diet} size={12} /></span>{a.name}
                   </span>
                   <span className="tabular-nums text-muted">+{formatINR(a.pricePaise)}</span>
                 </label>

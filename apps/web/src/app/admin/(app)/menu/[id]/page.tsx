@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { addonGroups, categories, getDb, menuItemAddonGroups, menuItems, menuItemVariants, outletMenuItems } from "@seiketsu/db";
+import { settleDiets } from "@seiketsu/core/diet-filter";
 import { can, requireStaff } from "@/lib/server/auth";
 import { PageHeader } from "@/components/admin/ui";
 import { ItemEditor, type EditorItem } from "./item-editor";
@@ -27,7 +28,7 @@ export default async function EditDishPage({ params }: { params: Promise<{ id: s
       offersExtras: false,
       showOnMenu: true,
       reviewNotes: null,
-      variants: [{ label: "", portionAmount: "", portionUnit: "g", priceRupees: "", kcal: "", proteinG: "", carbsG: "", fatG: "", fibreG: "", isActive: true }],
+      variants: [{ label: "", portionAmount: "", portionUnit: "g", priceRupees: "", kcal: "", proteinG: "", carbsG: "", fatG: "", fibreG: "", isActive: true, diet: "" }],
     };
   } else {
     if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
@@ -40,20 +41,21 @@ export default async function EditDishPage({ params }: { params: Promise<{ id: s
       .innerJoin(addonGroups, eq(addonGroups.id, menuItemAddonGroups.groupId))
       .where(and(eq(menuItemAddonGroups.menuItemId, id), eq(addonGroups.isExtra, true)));
     const [avail] = await db.select().from(outletMenuItems).where(and(eq(outletMenuItems.menuItemId, id), eq(outletMenuItems.outletId, staff.outletId)));
+    const active = vs.filter((v) => v.isActive);
+    const tags = settleDiets(row.diet, active.map((v) => v.diet));
     const s = (n: number | null) => (n === null ? "" : String(n));
     item = {
       id: row.id,
       name: row.name,
       categoryId: row.categoryId,
       description: row.description ?? "",
-      diet: row.diet ?? "",
+      diet: tags.dish ?? "",
       imageUrl: row.imageUrl ?? "",
       offersExtras: !!extras,
       showOnMenu: !row.needsReview && (avail?.isAvailable ?? false),
       reviewNotes: row.needsReview ? row.reviewNotes : null,
-      variants: vs
-        .filter((v) => v.isActive)
-        .map((v) => ({
+      variants: active
+        .map((v, i) => ({
           id: v.id,
           label: v.label ?? "",
           portionAmount: s(v.portionAmount),
@@ -65,6 +67,7 @@ export default async function EditDishPage({ params }: { params: Promise<{ id: s
           fatG: s(v.fatG),
           fibreG: s(v.fibreG),
           isActive: true,
+          diet: tags.options[i] ?? "",
         })),
     };
   }

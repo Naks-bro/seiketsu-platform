@@ -1,3 +1,4 @@
+import { lineDiet } from "@seiketsu/core/diet-filter";
 import type { CartLine } from "@/lib/cart";
 import type { AddonDTO, MenuItemDTO, VariantDTO } from "@/lib/types";
 
@@ -13,7 +14,7 @@ export function cartLineFor(item: MenuItemDTO, variant: VariantDTO, chosen: Addo
     variantLabel: [variant.label, variant.portion].filter(Boolean).join(" · ") || null,
     unitPricePaise: variant.pricePaise,
     addOns: chosen.map((a) => ({ id: a.id, name: a.name, pricePaise: a.pricePaise, icon: a.icon })),
-    diet: variant.diet ?? item.diet,
+    diet: lineDiet(variant.diet ?? item.diet, chosen),
     imageUrl: item.imageUrl,
     categorySlug: item.categorySlug,
   };

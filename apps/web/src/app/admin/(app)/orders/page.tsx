@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DietMark } from "@/components/diet-mark";
 import { and, desc, eq, gte, ilike, inArray, lt, or, type SQL } from "drizzle-orm";
 import { getDb, orderItemAddons, orderItems, orders } from "@seiketsu/db";
 import { ACTIVE_STATUSES, ORDER_STATUSES, STATUS_LABEL, staffActions, type OrderStatus } from "@seiketsu/core/order-status";
@@ -89,7 +90,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                         <ul className="mt-2 space-y-1 text-sm">
                           {its.map((i) => (
                             <li key={i.id}>
-                              <span className="font-semibold">{i.quantity}×</span> {i.itemName}
+                              <span className="font-semibold">{i.quantity}×</span> <span className="inline-flex align-[-1px]"><DietMark diet={i.diet} size={12} /></span> {i.itemName}
                               {i.variantLabel && <span className="text-muted"> · {i.variantLabel}</span>}
                               {itemAddons.filter((a) => a.orderItemId === i.id).map((a) => (
                                 <span key={a.id} className="block pl-5 text-xs text-muted">+ {a.name}</span>

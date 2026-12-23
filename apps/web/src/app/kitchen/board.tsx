@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { Ticket } from "@/lib/server/active-orders";
+import { DietMark } from "@/components/diet-mark";
 import { useLive } from "@/lib/live";
 import { useOrderAlerts } from "@/lib/order-alerts";
 import { bumpOrderAction } from "./actions";
@@ -128,7 +129,7 @@ export function KitchenBoard({ tickets, outletId, prepMinutes, staffName }: { ti
                           {t.items.map((i) => (
                             <li key={i.id}>
                               <p className="text-lg font-semibold leading-snug">
-                                <span className="tabular-nums">{i.quantity}×</span> {i.name}
+                                <span className="tabular-nums">{i.quantity}×</span> <span className="inline-flex align-[-2px]"><DietMark diet={i.diet} size={18} /></span> {i.name}
                                 {i.variant && <span className="font-normal text-[#6b6157]"> · {i.variant}</span>}
                               </p>
                               {i.addons.length > 0 && <p className="text-sm">+ {i.addons.join(", ")}</p>}

@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/server/auth";
 import { orderIssuer } from "@/lib/server/order-view";
 import { getStore } from "@/lib/server/catalog";
 import { loadOrder } from "@/lib/server/order-view";
+import { DIET_LABEL } from "@seiketsu/core/diet-filter";
 import { businessLabel, LEGAL } from "@/lib/legal";
 import { formatDateTime, formatINR } from "@/lib/format";
 import { AutoPrint } from "./auto-print";
@@ -45,7 +46,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       <p className="my-1 border-t border-dashed border-black" />
       {items.map((i) => (
         <div key={i.id} className="mb-1">
-          <p>{i.itemName}{i.variantLabel ? ` (${i.variantLabel})` : ""}</p>
+          <p>{i.itemName}{i.variantLabel ? ` (${i.variantLabel})` : ""}{i.diet ? ` [${DIET_LABEL[i.diet]}]` : ""}</p>
           {i.addons.map((a) => <p key={a.id} className="pl-2">+ {a.name}</p>)}
           <p className="flex justify-between">
             <span>{i.quantity} x {formatINR(i.unitPricePaise + i.addons.reduce((s, a) => s + a.pricePaise, 0))}</span>

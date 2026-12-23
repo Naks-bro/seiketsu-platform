@@ -299,6 +299,54 @@ describe("counter (POS)", () => {
   });
 });
 
+describe("enquiry notes", () => {
+  it("adds and removes notes, only within the enquiry's own outlet", async () => {
+    const { enquiries, outlets, staffUsers } = await import("@seiketsu/db");
+    const { addEnquiryNote, listEnquiries, removeEnquiryNote } = await import("./enquiries");
+    const [e] = await db.insert(enquiries).values({ outletId, name: "Asha", phone: "9820000001", email: "a@example.test", location: "Juhu", interest: "catering" }).returning();
+    const [other] = await db.insert(outlets).values({ slug: "notes-other", name: "Other", addressLines: ["x"] }).returning();
+    const [u] = await db.insert(staffUsers).values({ email: "notes@test.local", name: "Ravi", passwordHash: "x" }).returning();
+    expect(await addEnquiryNote(e.id, other.id, "no", u)).toBe(false);
+    expect(await addEnquiryNote(e.id, outletId, "Call on Monday", u)).toBe(true);
+    const [note] = (await listEnquiries(outletId)).find((r) => r.id === e.id)!.notes;
+    expect(note).toMatchObject({ body: "Call on Monday", authorName: "Ravi" });
+    expect(await removeEnquiryNote(note.id, other.id)).toBeNull();
+    expect(await removeEnquiryNote(note.id, outletId)).toMatchObject({ enquiryId: e.id });
+    expect((await listEnquiries(outletId)).find((r) => r.id === e.id)!.notes).toEqual([]);
+    await db.delete(enquiries).where(eq(enquiries.id, e.id));
+    await db.delete(outlets).where(eq(outlets.id, other.id));
+  });
+});
+
+describe("diet tags", () => {
+  it("switches a dish or one option, and the editor keeps option tags", async () => {
+    const { saveMenuItem, setDiet } = await import("./menu-admin");
+    const { categories, menuItems: mi, menuItemVariants: mv } = await import("@seiketsu/db");
+    const [cat] = await db.select().from(categories).limit(1);
+    const v = (label: string, diet?: string) => ({ label, portionAmount: "", portionUnit: "g", priceRupees: "250", kcal: "", proteinG: "", carbsG: "", fatG: "", fibreG: "", isActive: true, diet });
+    const base = { name: "Tag Bowl", categoryId: cat.id, description: "", diet: "", imageUrl: "", offersExtras: false, showOnMenu: true };
+    const id = await saveMenuItem({ ...base, variants: [v("Paneer", "veg"), v("Chicken", "non_veg")] }, outletId);
+    const read = async () => {
+      const [d] = await db.select().from(mi).where(eq(mi.id, id));
+      const vs = (await db.select().from(mv).where(eq(mv.menuItemId, id))).sort((a, b) => a.sort - b.sort);
+      return { ids: vs.map((x) => x.id), tags: [d.diet, ...vs.map((x) => x.diet)] };
+    };
+    const { ids, tags } = await read();
+    expect(tags).toEqual([null, "veg", "non_veg"]);
+    // An edit that says nothing about option tags leaves them alone.
+    await saveMenuItem({ ...base, id, variants: [{ ...v("Paneer"), id: ids[0] }, { ...v("Chicken"), id: ids[1] }] }, outletId);
+    expect((await read()).tags).toEqual([null, "veg", "non_veg"]);
+    await setDiet("dish", id, "egg");
+    expect((await read()).tags).toEqual(["egg", null, null]);
+    await setDiet("option", ids[1], "non_veg");
+    expect((await read()).tags).toEqual([null, "egg", "non_veg"]);
+    await setDiet("option", ids[1], null);
+    expect((await read()).tags).toEqual([null, "egg", null]);
+    expect(await setDiet("extra", id, "veg")).toBe(false);
+    await db.update(mi).set({ deletedAt: new Date() }).where(eq(mi.id, id));
+  });
+});
+
 describe("menu editor", () => {
   it("creates, edits and archives a dish, keeping old sizes for past orders", async () => {
     const { saveMenuItem, sniffImageType } = await import("./menu-admin");

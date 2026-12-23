@@ -7,7 +7,9 @@ import { addons, categories, getDb, menuItems, menuItemVariants, outletMenuItems
 import { isDemoOutlet } from "@/lib/server/demo-mode";
 import { can, requirePage } from "@/lib/server/auth";
 import { formatINR } from "@/lib/format";
+import { itemDiets } from "@seiketsu/core/diet-filter";
 import { DietMark } from "@/components/diet-mark";
+import { DietSwitch } from "./diet-switch";
 import { setAddonAvailabilityAction, setItemAvailabilityAction, setItemFlagAction } from "../../actions";
 
 export const metadata: Metadata = { title: "Menu" };
@@ -43,18 +45,28 @@ export default async function AdminMenu() {
   const review = items.filter((i) => i.item.needsReview);
   const noPhoto = items.filter((i) => !i.item.imageUrl).length;
   const editFlags = can.manageMenu(staff);
+  const demo = await isDemoOutlet(staff.outletId);
+  const canTag = editFlags && !demo;
+  const optionsOf = (itemId: string) => variants.filter((v) => v.menuItemId === itemId && v.isActive);
+  const untagged = items.filter(({ item }) => { const o = optionsOf(item.id); return o.length ? o.some((v) => !(v.diet ?? item.diet)) : !item.diet; });
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Menu" lede="Mark dishes sold out for today with one tap. Owners and managers can edit names, prices, sizes and photos.">
+      <PageHeader title="Menu" lede="Mark dishes sold out for today with one tap. Tap Veg, Egg or Non-veg to change a tag, and tap it again to turn it off. Owners and managers can edit names, prices, sizes and photos.">
         {editFlags && <Link href="/admin/menu/new" className={btnPrimary}>Add a dish</Link>}
       </PageHeader>
-      {await isDemoOutlet(staff.outletId) && <p className="text-sm text-muted">In the demo you can mark dishes sold out. Names, prices, labels and extras are shared with the real menu, so they can’t be changed here.</p>}
+      {demo && <p className="text-sm text-muted">In the demo you can mark dishes sold out. Names, prices, labels and extras are shared with the real menu, so they can’t be changed here.</p>}
 
       {editFlags && noPhoto > 0 && (
         <p className="rounded-2xl border border-line bg-white p-4 text-sm">
           <strong>{noPhoto} of {items.length} dishes have no photo yet.</strong> They show a drawn placeholder on the menu. Open a dish and
           drop its photo in to replace it.
+        </p>
+      )}
+
+      {untagged.length > 0 && (
+        <p className="rounded-2xl border border-orange/50 bg-orange/10 p-4 text-sm">
+          <strong>No veg or non-veg tag on:</strong> {untagged.map(({ item }) => item.name).join(", ")}. Customers who choose “Veg only” won’t see these as veg.
         </p>
       )}
 
@@ -80,9 +92,12 @@ export default async function AdminMenu() {
             <div className="relative overflow-x-auto rounded-xl border border-line bg-white">
               <table className="w-full min-w-[640px] text-sm">
                 <tbody className="divide-y divide-line">
-                  {list.map(({ item, available }) => (
+                  {list.map(({ item, available }) => {
+                    const options = optionsOf(item.id);
+                    const perOption = options.length > 1 && options.some((v) => v.diet);
+                    return (
                     <tr key={item.id}>
-                      <td className="w-6 px-3 py-2"><DietMark diet={item.diet} /></td>
+                      <td className="w-10 px-3 py-2"><span className="flex gap-1">{[...itemDiets({ diet: item.diet, variants: options })].map((d) => <DietMark key={d} diet={d} />)}</span></td>
                       <td className="px-3 py-2">
                         {editFlags ? (
                           <Link href={`/admin/menu/${item.id}`} className="font-medium hover:text-berry hover:underline">{item.name}</Link>
@@ -92,8 +107,22 @@ export default async function AdminMenu() {
                         {item.imageUrl ? <span className="ml-2 text-xs text-veg">· photo</span> : <span className="ml-2 text-xs text-muted">· no photo</span>}
                         {item.needsReview && <span className="ml-2 rounded bg-orange/20 px-1.5 text-xs">needs review</span>}
                         <span className="tabular block text-xs text-muted">
-                          {variants.filter((v) => v.menuItemId === item.id).map((v) => `${v.label ?? "Regular"} ${formatINR(v.pricePaise)}`).join(" · ")}
+                          {options.map((v) => `${v.label ?? "Regular"} ${formatINR(v.pricePaise)}`).join(" · ")}
                         </span>
+                        {canTag && (
+                          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
+                            {perOption ? (
+                              options.map((v) => (
+                                <span key={v.id} className="flex items-center gap-2 text-xs">
+                                  {v.label ?? "Regular"}
+                                  <DietSwitch target="option" id={v.id} name={`${item.name}, ${v.label ?? "Regular"}`} value={v.diet ?? item.diet} />
+                                </span>
+                              ))
+                            ) : (
+                              <DietSwitch target="dish" id={item.id} name={item.name} value={options[0]?.diet ?? item.diet} />
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2">
                         {editFlags && (
@@ -124,7 +153,8 @@ export default async function AdminMenu() {
                         />
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -136,13 +166,14 @@ export default async function AdminMenu() {
         <h2 className="mb-2 font-display text-2xl">Extras</h2>
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {extras.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-3 py-2 text-sm">
+            <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-3 py-2 text-sm">
               {editFlags ? (
                 <span className="flex min-w-0 flex-1 items-center gap-2"><DietMark diet={a.diet} size={12} /><AddonEditor id={a.id} name={a.name} price={a.pricePaise} icon={a.icon} /></span>
               ) : (
                 <span className="flex items-center gap-2"><DietMark diet={a.diet} size={12} />{a.name} <span className="tabular text-muted">{formatINR(a.pricePaise)}</span></span>
               )}
               <Toggle action={setAddonAvailabilityAction} name="addonId" id={a.id} value={String(!a.isAvailable)} on={a.isAvailable} label={a.isAvailable ? "Available" : "Sold out"} />
+              {canTag && <DietSwitch target="extra" id={a.id} name={a.name} value={a.diet} />}
             </li>
           ))}
         </ul>

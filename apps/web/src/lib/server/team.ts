@@ -100,7 +100,7 @@ export async function teamOrderUpdate(orderId: string, change: TeamOrderChange, 
   const db = await getDb();
   const [o] = await db.select().from(orders).where(eq(orders.id, orderId));
   if (!o) return;
-  const items = await db.select({ name: orderItems.itemName, quantity: orderItems.quantity }).from(orderItems).where(eq(orderItems.orderId, orderId));
+  const items = await db.select({ name: orderItems.itemName, quantity: orderItems.quantity, diet: orderItems.diet }).from(orderItems).where(eq(orderItems.orderId, orderId));
   const body = teamOrderText(change, { ...o, total: rupees(extra.amountPaise ?? o.totalPaise), reason: o.statusReason, items });
   await postToTeam({ outletId: o.outletId, event, body, source: "system", orderId, dedupeKey: `order:${orderId}:${change}` });
 }
