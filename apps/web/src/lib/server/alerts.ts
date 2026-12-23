@@ -5,6 +5,7 @@ import { budgetState, getMessagingSettings, sendMessage } from "./messaging/send
 import { otpCountSince } from "./customer-auth";
 import { rateLimit } from "./rate-limit";
 import { rupees } from "./notify-customer";
+import { postToTeam } from "./team";
 import { lowStock } from "./inventory";
 import { formatQty } from "@seiketsu/core/inventory";
 
@@ -20,6 +21,7 @@ async function alertOwner(outletId: string, key: string, everySeconds: number, m
   if (s.alertEmail) {
     jobs.push(sendMessage({ kind: "staff_alert", channel: "email", to: s.alertEmail, vars: { message }, outletId, ignoreBudget: true, email: { subject: "Seiketsu alert" } }));
   }
+  jobs.push(postToTeam({ outletId, event: "alert", body: message, source: "system" }, s.alertWhatsapp).catch((err) => console.error("[team] alert not posted:", err)));
   await Promise.all(jobs);
   return true;
 }

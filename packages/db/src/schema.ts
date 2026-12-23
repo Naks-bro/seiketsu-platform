@@ -7,6 +7,7 @@
 import { sql } from "drizzle-orm";
 import {
   customType,
+  check,
   bigint,
   date,
   bigserial,
@@ -28,6 +29,7 @@ import type { WeeklyHours } from "@seiketsu/core/store-hours";
 import { ORDER_STATUSES } from "@seiketsu/core/order-status";
 import { DEFAULT_MESSAGING, type MessagingSettings } from "@seiketsu/core/messaging";
 import type { WaBotContent } from "@seiketsu/core/wa-bot";
+import type { TeamEvent, TeamRole } from "@seiketsu/core/team";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -64,6 +66,8 @@ export const outlets = pgTable("outlets", {
   lat: doublePrecision("lat"),
   lng: doublePrecision("lng"),
   isActive: boolean("is_active").notNull().default(true),
+  /** sample data for demos: never shown to customers, never messages them, deleted as a whole */
+  isDemo: boolean("is_demo").notNull().default(false),
   createdAt: createdAt(),
 }).enableRLS();
 
@@ -990,4 +994,67 @@ export const ticketMessages = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("ticket_messages_ticket").on(t.ticketId, t.createdAt)],
+).enableRLS();
+
+/** Verified statement totals, separate from estimates written at send time. */
+export const whatsappBillingTotals = pgTable("whatsapp_billing_totals", {
+  id: id(),
+  accountRef: text("account_ref").notNull(),
+  periodStart: date("period_start").notNull(),
+  periodEnd: date("period_end").notNull(),
+  category: text("category").notNull(),
+  currency: text("currency").notNull(),
+  amountMinor: bigint("amount_minor", { mode: "bigint" }).notNull(),
+  statementRef: text("statement_ref").notNull(),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check("wa_billing_period", sql`${t.periodEnd} > ${t.periodStart}`),
+  check("wa_billing_currency", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check("wa_billing_category", sql`${t.category} in ('service','utility','authentication','marketing','other')`),
+  uniqueIndex("wa_billing_statement_category").on(t.accountRef, t.statementRef, t.category, t.currency, t.periodStart, t.periodEnd),
+]).enableRLS();
+
+// ── Team room ──────────────────────────────────────────────────────
+
+/** People who get live order and delivery updates by email and/or WhatsApp. They need not have a staff login. */
+export const teamMembers = pgTable(
+  "team_members",
+  {
+    id: id(),
+    outletId: uuid("outlet_id").notNull().references(() => outlets.id),
+    name: text("name").notNull(),
+    email: text("email"),
+    /** 10-digit mobile */
+    phone: text("phone"),
+    role: text("role").$type<TeamRole>().notNull().default("custom"),
+    /** which updates they get; starts from the role and can be changed per person */
+    events: jsonb("events").$type<TeamEvent[]>().notNull(),
+    /** their last WhatsApp message to us: free updates are allowed for 24 hours after it */
+    lastInboundAt: timestamp("last_inbound_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("team_members_email").on(t.outletId, t.email),
+    uniqueIndex("team_members_phone").on(t.outletId, t.phone),
+    check("team_members_contact", sql`${t.email} is not null or ${t.phone} is not null`),
+  ],
+).enableRLS();
+
+/** The shared feed: order updates, alerts and what team members write. */
+export const teamPosts = pgTable(
+  "team_posts",
+  {
+    id: id(),
+    outletId: uuid("outlet_id").notNull().references(() => outlets.id),
+    event: text("event").$type<TeamEvent>().notNull(),
+    body: text("body").notNull(),
+    /** system | admin | whatsapp */
+    source: text("source").notNull(),
+    authorName: text("author_name"),
+    orderId: uuid("order_id").references(() => orders.id),
+    /** stops the same order change or WhatsApp message being posted twice */
+    dedupeKey: text("dedupe_key").unique(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("team_posts_feed").on(t.outletId, t.createdAt)],
 ).enableRLS();

@@ -4,6 +4,7 @@ import { env } from "@/lib/server/env";
 import { applyDeliveryReport } from "@/lib/server/messaging/send";
 import { handleInbound } from "@/lib/server/whatsapp-inbox";
 import { applyWaStatus, recordInbound } from "@/lib/server/wa-desk";
+import { takeTeamMessages } from "@/lib/server/team";
 
 /** Meta calls this once when the callback URL is saved, to check the verify token. */
 export function GET(req: Request) {
@@ -34,8 +35,10 @@ export async function POST(req: Request) {
   // Keep the chat for Admin → WhatsApp, then auto-reply once per delivery (Meta retries are ignored).
   // Neither may fail the webhook: Meta would resend the event.
   if (inserted.length) {
-    const chats = await recordInbound(body).catch((err) => (console.error("[whatsapp] inbox store failed:", err), []));
-    await handleInbound(body, chats).catch((err) => console.error("[whatsapp] auto-reply failed:", err));
+    // Team members' messages go to the team room; only customers' reach the inbox and the assistant.
+    const customers = await takeTeamMessages(body).catch((err) => (console.error("[team] inbound failed:", err), body));
+    const chats = await recordInbound(customers).catch((err) => (console.error("[whatsapp] inbox store failed:", err), []));
+    await handleInbound(customers, chats).catch((err) => console.error("[whatsapp] auto-reply failed:", err));
   }
   type Status = { id?: string; status?: string; errors?: { title?: string; message?: string }[] };
   for (const entry of (body as { entry?: { changes?: { value?: { statuses?: Status[] } }[] }[] }).entry ?? []) {

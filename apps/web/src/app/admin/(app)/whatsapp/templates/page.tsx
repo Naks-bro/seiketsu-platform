@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { can, requirePage } from "@/lib/server/auth";
 import { env } from "@/lib/server/env";
-import { inboxCounts, waOutletId } from "@/lib/server/wa-desk";
+import { inboxCounts, deskOutletId } from "@/lib/server/wa-desk";
 import { templatesCached, type MetaTemplate } from "@/lib/server/wa-meta";
 import { PageHeader } from "@/components/admin/ui";
 import { WaTabs } from "../wa-tabs";
@@ -10,9 +10,9 @@ import { TemplateBuilder, TemplateCard } from "./template-builder";
 export const metadata: Metadata = { title: "WhatsApp templates" };
 
 export default async function WhatsAppTemplatesPage({ searchParams }: { searchParams: Promise<{ fresh?: string }> }) {
-  await requirePage(can.messaging);
+  const staff = await requirePage(can.messaging);
   // Chats belong to the outlet that owns the WhatsApp number, whichever outlet this person is working in.
-  const outletId = await waOutletId();
+  const outletId = await deskOutletId(staff.outletId);
   const sp = await searchParams;
   const counts = await inboxCounts(outletId);
   let templates: MetaTemplate[] = [];

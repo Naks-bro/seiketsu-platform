@@ -4,6 +4,7 @@ import { btnPrimary, PageHeader } from "@/components/admin/ui";
 import { AddonEditor } from "./addon-editor";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { addons, categories, getDb, menuItems, menuItemVariants, outletMenuItems } from "@seiketsu/db";
+import { isDemoOutlet } from "@/lib/server/demo-mode";
 import { can, requirePage } from "@/lib/server/auth";
 import { formatINR } from "@/lib/format";
 import { DietMark } from "@/components/diet-mark";
@@ -48,6 +49,7 @@ export default async function AdminMenu() {
       <PageHeader title="Menu" lede="Mark dishes sold out for today with one tap. Owners and managers can edit names, prices, sizes and photos.">
         {editFlags && <Link href="/admin/menu/new" className={btnPrimary}>Add a dish</Link>}
       </PageHeader>
+      {await isDemoOutlet(staff.outletId) && <p className="text-sm text-muted">In the demo you can mark dishes sold out. Names, prices, labels and extras are shared with the real menu, so they can’t be changed here.</p>}
 
       {editFlags && noPhoto > 0 && (
         <p className="rounded-2xl border border-line bg-white p-4 text-sm">

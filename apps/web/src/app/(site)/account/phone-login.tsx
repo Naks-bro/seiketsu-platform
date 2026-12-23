@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 const CODE_LENGTH = 6;
+const clockNow = () => Date.now();
 
 type Sent = { challengeId: string; resendAfterSeconds: number };
 
@@ -42,13 +43,13 @@ export function PhoneLogin({ onSuccess }: { onSuccess?: () => void } = {}) {
     return () => clearInterval(timer);
   }, [resendAt]);
 
-  function startTimer(seconds: number) {
+  function startTimer(seconds: number, now: number) {
     setWait(seconds);
-    setResendAt(Date.now() + seconds * 1000);
+    setResendAt(now + seconds * 1000);
   }
 
   async function sendCode() {
-    if (inFlight.current || digits.length !== 10 || Date.now() < resendAt) return;
+    if (inFlight.current || digits.length !== 10 || wait > 0) return;
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -56,11 +57,11 @@ export function PhoneLogin({ onSuccess }: { onSuccess?: () => void } = {}) {
       const r: Sent = await post("/api/auth/otp/request", { phone: digits });
       setSent(r);
       setCode("");
-      startTimer(r.resendAfterSeconds);
+      startTimer(r.resendAfterSeconds, clockNow());
       setTimeout(() => codeRef.current?.focus(), 50);
     } catch (e) {
       const failure = e as Error & { retryAfterSeconds?: number };
-      if (failure.retryAfterSeconds) startTimer(failure.retryAfterSeconds);
+      if (failure.retryAfterSeconds) startTimer(failure.retryAfterSeconds, clockNow());
       setError(failure.message);
     } finally {
       inFlight.current = false;

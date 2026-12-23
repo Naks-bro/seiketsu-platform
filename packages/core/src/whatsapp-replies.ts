@@ -128,13 +128,13 @@ export const orderNotFoundText = (orderNumber: string, c: ReplyContext) =>
 /** Order updates, keyed by message kind. Variables as in the web app's TEMPLATES. */
 const ORDER_TEXTS: Record<string, (v: Record<string, string>) => string> = {
   order_placed: (v) =>
-    [`✅ *Order confirmed*`, "", `Hi ${v.name}, we've got your order *${v.order}* (${v.total}). The kitchen is on it.`, "", "We'll message you here when it's ready.", `Track & bill: ${v.link}`].join("\n"),
+    [`✅ *Order confirmed*`, "", `Hi ${v.name}, we've got your order *${v.order}* (${v.total}). The kitchen is on it.`, "", "We'll message you here when it's ready.", `Track order: ${v.link}`, ...(v.receiptLink ? [`View or download receipt: ${v.receiptLink}`] : [])].join("\n"),
   order_ready: (v) =>
     [`🥗 *Your order is ready*`, "", `${v.name}, *${v.order}* is packed and waiting for you at Seiketsu Versova. Show this order number at the counter.`, "", `Order: ${v.link}`].join("\n"),
   order_out_for_delivery: (v) =>
     [`🛵 *On its way*`, "", `${v.name}, your order *${v.order}* is out for delivery and will be with you soon.`, "", `Track: ${v.link}`].join("\n"),
   order_completed: (v) =>
-    [`🌿 *Enjoy your meal, ${v.name}!*`, "", `Thank you for eating clean with us. Your bill for *${v.order}* is here:`, v.link].join("\n"),
+    [`🌿 *Enjoy your meal, ${v.name}!*`, "", `Thank you for eating clean with us. Order *${v.order}* is complete.`, v.receiptLink ? `View or download receipt: ${v.receiptLink}` : `Order: ${v.link}`].join("\n"),
   order_cancelled: (v) =>
     [`*Order ${v.order} cancelled*`, "", `Sorry ${v.name}, we had to cancel this order (${v.reason}). If you paid, the full amount is refunded automatically.`, "", `Details: ${v.link}`].join("\n"),
   order_refunded: (v) =>

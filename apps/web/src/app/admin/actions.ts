@@ -7,6 +7,7 @@ import { z } from "zod";
 import { addons, getDb, menuItems, outletMenuItems, staffUsers, storeSettings } from "@seiketsu/db";
 import { ORDER_STATUSES, REFUND_ON } from "@seiketsu/core/order-status";
 import { verifyPassword } from "@seiketsu/core/password";
+import { isDemoOutlet } from "@/lib/server/demo-mode";
 import { can, endSession, getStaff, homeFor, requireStaff, startSession } from "@/lib/server/auth";
 import { audit } from "@/lib/server/audit";
 import { OrderError, refundOrder, transitionOrder } from "@/lib/server/orders";
@@ -112,6 +113,7 @@ export async function setItemAvailabilityAction(form: FormData) {
 export async function setItemFlagAction(form: FormData) {
   const staff = await requireStaff();
   if (!can.manageMenu(staff)) throw new Error("You do not have permission to do that.");
+  if (await isDemoOutlet(staff.outletId)) return; // shared with the real menu
   const itemId = z.string().uuid().parse(form.get("itemId"));
   const flag = z.enum(["isFeatured", "isBestseller"]).parse(form.get("flag"));
   const value = form.get("value") === "true";
@@ -124,6 +126,7 @@ export async function setItemFlagAction(form: FormData) {
 export async function setAddonAvailabilityAction(form: FormData) {
   const staff = await requireStaff();
   if (!can.manageOrders(staff)) throw new Error("You do not have permission to do that.");
+  if (await isDemoOutlet(staff.outletId)) return; // shared with the real menu
   const addonId = z.string().uuid().parse(form.get("addonId"));
   const available = form.get("available") === "true";
   const db = await getDb();

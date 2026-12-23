@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { can, requirePage } from "@/lib/server/auth";
 import { getStore } from "@/lib/server/catalog";
 import { getBotContent } from "@/lib/server/whatsapp-inbox";
-import { inboxCounts, waOutletId } from "@/lib/server/wa-desk";
+import { inboxCounts, deskOutletId } from "@/lib/server/wa-desk";
 import { PageHeader } from "@/components/admin/ui";
 import { WaTabs } from "../wa-tabs";
 import { BotEditor } from "./bot-editor";
@@ -10,9 +10,9 @@ import { BotEditor } from "./bot-editor";
 export const metadata: Metadata = { title: "WhatsApp bot & replies" };
 
 export default async function WhatsAppBotPage() {
-  await requirePage(can.messaging);
+  const staff = await requirePage(can.messaging);
   // Chats belong to the outlet that owns the WhatsApp number, whichever outlet this person is working in.
-  const outletId = await waOutletId();
+  const outletId = await deskOutletId(staff.outletId);
   const [bot, store, counts] = await Promise.all([getBotContent(outletId), getStore(outletId), inboxCounts(outletId)]);
   return (
     <div>

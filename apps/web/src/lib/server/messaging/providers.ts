@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import nodemailer from "nodemailer";
 import { maskPhone } from "@seiketsu/core/messaging";
 import { env } from "../env";
 import { TEMPLATES, type TemplateKind } from "./templates";
@@ -15,14 +16,14 @@ export function channelReady(channel: Channel): boolean {
   const m = env.messaging;
   if (m.mode === "disabled") return false;
   if (m.mode === "log") return true;
-  if (channel === "email") return !!m.resendApiKey && !!m.emailFrom;
+  if (channel === "email") return !!m.smtp || (!!m.resendApiKey && !!m.emailFrom);
   // WhatsApp goes through Meta only. There is no SMS provider.
   return channel === "whatsapp" && !!m.meta;
 }
 
 export function providerName(channel: Channel) {
   if (env.messaging.mode === "log") return "log";
-  if (channel === "email") return "resend";
+  if (channel === "email") return env.messaging.smtp ? "smtp" : "resend";
   return channel === "whatsapp" ? "meta" : "none";
 }
 
@@ -83,12 +84,35 @@ export async function metaWhatsAppText(to: string, body: string): Promise<SendRe
   return { providerMessageId: messages?.[0]?.id ?? null };
 }
 
+/** Sends from the café mailbox. `to` may hold several addresses separated by commas. */
+async function mailboxEmail(to: string, subject: string, text: string, html?: string): Promise<SendResult> {
+  const smtp = env.messaging.smtp;
+  if (!smtp) throw new NotConfigured("Email not configured");
+  const transport = nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.port === 465,
+    requireTLS: smtp.port !== 465,
+    auth: { user: smtp.user, pass: smtp.pass },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
+  try {
+    // The sender must be the mailbox itself, or the server refuses the message.
+    const info = await transport.sendMail({ from: { name: "Seiketsu", address: smtp.user }, to, subject, text, html });
+    return { providerMessageId: info.messageId || null };
+  } finally {
+    transport.close();
+  }
+}
+
 async function resendEmail(to: string, subject: string, text: string, html?: string): Promise<SendResult> {
   const { resendApiKey, emailFrom } = env.messaging;
   if (!resendApiKey || !emailFrom) throw new NotConfigured("Email not configured");
   const json = await postJson(
     "https://api.resend.com/emails",
-    { from: emailFrom, to: [to], subject, text, ...(html ? { html } : {}) },
+    { from: emailFrom, to: to.split(/,\s*/), subject, text, ...(html ? { html } : {}) },
     { Authorization: `Bearer ${resendApiKey}` },
   );
   return { providerMessageId: String(json.id ?? "") || null };
@@ -111,5 +135,6 @@ export async function deliver(args: {
   }
   if (channel === "whatsapp") return metaWhatsApp(to, kind, vars);
   if (channel === "sms") throw new NotConfigured("SMS is not set up");
-  return resendEmail(to, args.email?.subject ?? "Seiketsu", TEMPLATES[kind].text(vars), args.email?.html);
+  const email = env.messaging.smtp ? mailboxEmail : resendEmail;
+  return email(to, args.email?.subject ?? "Seiketsu", TEMPLATES[kind].text(vars), args.email?.html);
 }

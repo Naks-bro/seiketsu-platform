@@ -8,10 +8,10 @@ import { useModal } from "@/components/site/use-modal";
 type Item = { href: string; label: string };
 
 const GROUPS: [string, string[]][] = [
-  ["Run the day", ["/admin/orders", "/kitchen", "/pos"]],
+  ["Run the day", ["/admin/orders", "/kitchen", "/pos", "/admin/team"]],
   ["Menu & stock", ["/admin/menu", "/admin/inventory"]],
   ["Customers", ["/admin/whatsapp", "/admin/customers", "/admin/tickets", "/admin/subscriptions", "/admin/coupons", "/admin/enquiries", "/admin/delivery-areas", "/admin/area-requests", "/admin/messages"]],
-  ["Business", ["/admin/reports", "/admin/invoices", "/admin/staff", "/admin/settings", "/admin/outlets"]],
+  ["Business", ["/admin/reports", "/admin/invoices", "/admin/staff", "/admin/settings", "/admin/outlets", "/admin/demo"]],
 ];
 
 /** Small line icons (24px grid, stroked) per section. */
@@ -19,6 +19,7 @@ const ICON: Record<string, string> = {
   "/admin/orders": "M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1ZM6 5h12v16H6zM9 11h6M9 15h4",
   "/kitchen": "M6 3v8a3 3 0 0 0 6 0V3M9 3v18M17 3c-2 2-2 6 0 8v10",
   "/pos": "M4 7h16v12H4zM8 7V5h8v2M8 12h2M14 12h2M8 15h2M14 15h2",
+  "/admin/team": "M4 5h12v8H9l-3 3v-3H4zM18 9h2v8h-2v3l-3-3h-4",
   "/admin/menu": "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6",
   "/admin/inventory": "M3 8l9-5 9 5-9 5zM3 8v8l9 5 9-5V8M12 13v8",
   "/admin/subscriptions": "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8 14h3M13 14h3M8 17h3",
@@ -32,6 +33,7 @@ const ICON: Record<string, string> = {
   "/admin/reports": "M4 20V10M10 20V4M16 20v-7M22 20H2",
   "/admin/invoices": "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7M9 8h3",
   "/admin/outlets": "M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6",
+  "/admin/demo": "M4 5h16v11H4zM10 8l5 2.5-5 2.5zM8 20h8",
   "/admin/staff": "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.7",
   "/admin/settings": "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4",
 };

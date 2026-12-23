@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Seiketsu WhatsApp schematic</title>
+<style>body{font:17px system-ui;background:#faf5ee;color:#301d29;margin:auto;padding:32px;max-width:920px}h1,h2{color:#773550}summary{cursor:pointer;font-weight:bold}details,section{background:white;border:1px solid #d9c8d1;border-radius:16px;padding:16px;margin:12px 0}.route{padding:10px;background:#f6eaf0;border-radius:8px;line-height:1.65}a{color:#773550}@media print{body{padding:0}}</style>
+<h1>Seiketsu WhatsApp schematic</h1>
+<p>Expand a path to see how the website, Meta and the staff inbox connect.</p>
+<section aria-labelledby="diagram"><h2 id="diagram">System block diagram</h2>
+<style>
+.flow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);align-items:stretch;gap:8px;margin:12px 0 22px}
+.flow div{background:#f8edf3;border:1px solid #d9b4c7;border-radius:12px;padding:12px}
+.flow b{display:block;color:#662346}.flow span{align-self:center;color:#773550;font-size:24px}
+.flow small{display:block;margin-top:5px;color:#483945}
+@media(max-width:600px){.flow{grid-template-columns:1fr}.flow span{text-align:center;transform:rotate(90deg)}}
+</style>
+<h3>1. Message and decision flow</h3>
+<div class="flow"><div><b>Customer or staff</b><small>Incoming WhatsApp, website OTP, order event, staff reply</small></div><span aria-label="then">→</span><div><b>Seiketsu on Vercel</b><small>Webhook signature, bot decision, reply window, send limits</small></div><span aria-label="then">→</span><div><b>Meta Cloud API</b><small>Service reply or an approved template → customer inbox</small></div></div>
+<h3>2. Delivery and billing</h3>
+<div class="flow"><div><b>Meta delivery events</b><small>Sent, delivered, read, failed</small></div><span aria-label="then">→</span><div><b>Supabase message log</b><small>Outcome and app estimate</small></div><span aria-label="then">→</span><div><b>Admin and Doctor</b><small>Status dashboard and proposed failure alerts</small></div></div>
+<div class="flow"><div><b>Meta billing statement</b><small>Actual billed amounts by period and category</small></div><span aria-label="then">→</span><div><b>Statement import</b><small>Manual entry today. Automated import proposed.</small></div><span aria-label="then">→</span><div><b>Supabase billing totals</b><small>Separate account, period, category and currency records</small></div></div>
+</section>
+<section><h2>Where the money numbers come from</h2>
+<table style="width:100%;text-align:left;border-spacing:10px"><thead><tr><th>Source</th><th>What it tells you</th></tr></thead><tbody>
+<tr><th>Supabase</th><td>App message category, delivery outcome and estimated cost from configured rates. The app writes that estimate when queuing a message.</td></tr>
+<tr><th>Meta INR rate card</th><td>Published rates by recipient market, message category and volume tier. <a href="https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/#rate-cards-and-volume-tiers">View current rates</a>.</td></tr>
+<tr><th>Meta billing</th><td>Actual account charges and balance. <a href="https://business.facebook.com/billing_hub/accounts/details/?business_id=2225880881698756&amp;asset_id=4705118449722837&amp;account_type=whatsapp-business-account">Open Seiketsu billing</a>.</td></tr>
+</tbody></table>
+<p>Proposed reporting: keep estimated cost, provider delivery and actual billed totals distinct. Import Meta billing totals by period and category and flag discrepancies without inventing an actual amount for individual messages.</p></section>
+<details open><summary>Customer care and order updates</summary><p class="route">Customer sends a message → Meta signed webhook → Vercel verifies and stores the event in Supabase → bot decision or staff inbox → service reply via Meta → WhatsApp</p><p>Welcome, Help, menu, tracking and handoff use this path. Order updates start from an order status change and use the same service send path when the customer window is open. The app reserves up to 950 service send attempts per IST month, including staff replies. Meta counts delivered service messages across the sender.</p></details>
+<details open><summary>Website login</summary><p class="route">Mobile number → Vercel OTP request limits → saved challenge → Meta Cloud API with production sender and token → seiketsu_otp → customer enters code → website session</p><p>Authentication template, English, approved. It ordinarily bills separately from the service allowance. Alternative flow already in the app: customer sends a prefilled login message → webhook verifies the challenge → website signs them in.</p></details>
+<details open><summary>Template picker and billing</summary><p class="route">Staff selects template → app paid-template policy → Meta Cloud API → delivery report → Supabase message log → Admin Messages &amp; costs</p><p><strong>hi_weekend_offer</strong> is the approved English Marketing template. No approved Utility template was returned for this production account. The app contains order notification definitions and can send their plain service versions in an open window. Meta bills delivered messages by category. The admin cost column is an estimate.</p></details>
+<details open><summary>Proposed WhatsApp Doctor</summary><p class="route">Scheduled read-only Graph checks + real send results + signed delivery webhooks → classify and group failures → admin health card and optional email</p><p>Check that the deployed credential can read the expected sender and verify the OTP template status where permitted. Alert on authentication errors, failed deliveries, and normal traffic missing delivery reports. Record last successful send and delivery. Mark idle periods as unverified, since a read-only probe cannot prove end-to-end delivery.</p><p>Doctor sends zero WhatsApp messages. Scheduled compute and email depend on the hosting and email plans.</p></details>
+<p><a href="https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/">Meta WhatsApp pricing</a></p></html>

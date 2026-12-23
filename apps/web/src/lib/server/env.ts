@@ -26,6 +26,7 @@ const paymentsMode: PaymentsMode =
 
 /**
  * live     - real messages: WhatsApp through Meta's Cloud API (WHATSAPP_ACCESS_TOKEN + WHATSAPP_PHONE_NUMBER_ID)
+ *            and/or email through the café mailbox (SMTP_USER + SMTP_PASS)
  * log      - development: messages are printed to the server console and logged
  * disabled - nothing is sent (production without a provider, or MESSAGING_MODE=disabled)
  */
@@ -41,8 +42,15 @@ const metaWhatsApp =
         template: (kind: string) => optional(`WHATSAPP_TPL_${kind.toUpperCase()}`) ?? `seiketsu_${kind}`,
       }
     : null;
+/** The café mailbox (support@seiketsu.co.in, GoDaddy). GoDaddy's own server is the one the domain's SPF record allows. */
+const smtp =
+  optional("SMTP_USER") && optional("SMTP_PASS")
+    ? { host: optional("SMTP_HOST") ?? "smtpout.secureserver.net", port: Number(optional("SMTP_PORT") ?? 465), user: optional("SMTP_USER")!, pass: optional("SMTP_PASS")! }
+    : null;
+// Outside production a mailbox alone sends real email only with MESSAGING_MODE=live, so tests never mail customers.
+const mailLive = !!smtp && (isProd || process.env.MESSAGING_MODE === "live");
 const messagingMode: MessagingMode =
-  process.env.MESSAGING_MODE === "disabled" ? "disabled" : metaWhatsApp ? "live" : isProd ? "disabled" : "log";
+  process.env.MESSAGING_MODE === "disabled" ? "disabled" : metaWhatsApp || mailLive ? "live" : isProd ? "disabled" : "log";
 
 const messaging = {
   mode: messagingMode,
@@ -67,6 +75,8 @@ const messaging = {
       .filter(([phone, code]) => /^[6-9]\d{9}$/.test(phone ?? "") && /^\d{4,8}$/.test(code ?? ""))
       .map(([phone, code]) => [phone, code] as [string, string]),
   ),
+  /** Email goes through this mailbox when set, otherwise through Resend. */
+  smtp,
   resendApiKey: optional("RESEND_API_KEY"),
   emailFrom: optional("EMAIL_FROM"),
 };

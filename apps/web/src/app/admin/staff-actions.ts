@@ -5,6 +5,7 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, outlets, staffRoles, staffUsers, type Db } from "@seiketsu/db";
 import { hashPassword, verifyPassword } from "@seiketsu/core/password";
+import { isDemoOutlet } from "@/lib/server/demo-mode";
 import { can, requireStaff, startSession, type StaffRole } from "@/lib/server/auth";
 import { audit } from "@/lib/server/audit";
 import { rateLimit } from "@/lib/server/rate-limit";
@@ -36,6 +37,7 @@ async function keepsAnOwner(outletId: string, exceptUserId: string, db?: StaffDb
 export async function addStaffAction(_prev: StaffState, form: FormData): Promise<StaffState> {
   try {
     const me = await owner();
+    if (await isDemoOutlet(me.outletId)) return { error: "Logins are real, so add staff from the real café, not the demo." };
     const input = z
       .object({
         name: z.string().trim().min(2, "Enter their name").max(80),

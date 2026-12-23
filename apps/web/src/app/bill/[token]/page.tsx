@@ -21,10 +21,32 @@ export const metadata: Metadata = { title: "Bill", robots: { index: false } };
 export default async function BillPage({ params }: { params: Promise<{ token: string }> }) {
   await connection();
   const { token } = await params;
-  const view = await loadOrder({ token });
+  const demo = process.env.NODE_ENV === "development" && (token === "sample" || token === "sample-gst");
+  const demoGst = demo && token === "sample-gst";
+  const date = new Date("2026-12-11T12:30:00+05:30");
+  const view = demo ? {
+    order: {
+      invoiceNumber: demoGst ? "DEMO-GST-001" : "DEMO-001", publicToken: token, orderNumber: "SK-DEMO",
+      customerName: "Sample Customer", customerPhone: "00000 00000",
+      fulfilment: "pickup", address: null, placedAt: date, createdAt: date,
+      paymentState: "paid", subtotalPaise: 63800, discountPaise: 5000,
+      deliveryFeePaise: 0, taxPaise: demoGst ? 2940 : 0, totalPaise: demoGst ? 61740 : 58800,
+      taxSnapshot: { enabled: demoGst, gstin: demoGst ? "27XXXXX0000X0ZX (sample)" : null, rateBps: demoGst ? 500 : 0, inclusive: false },
+    },
+    items: [
+      { id: "1", itemName: "Grilled Chicken Bowl", variantLabel: null, addons: [], quantity: 1, unitPricePaise: 39900, lineTotalPaise: 39900 },
+      { id: "2", itemName: "Fresh Lime Cooler", variantLabel: "Regular", addons: [], quantity: 2, unitPricePaise: 11950, lineTotalPaise: 23900 },
+    ],
+    payments: [{ status: "captured", method: "UPI", razorpayPaymentId: "DEMO-PAYMENT" }],
+  } : await loadOrder({ token });
   if (!view || !view.order.invoiceNumber) notFound();
   const { order, items, payments } = view;
-  const store = orderIssuer(order, await getStore(order.outletId));
+  const store = demo ? {
+    name: "Seiketsu",
+    addressLines: ["Bungalow 95, JP Rd, Aram Nagar Part 2", "Versova, Mumbai 400061"],
+    phone: null,
+    instagram: "sei_ketsu",
+  } : "outletId" in order ? orderIssuer(order, await getStore(order.outletId)) : notFound();
   const tax = order.taxSnapshot;
   const isTaxInvoice = tax.enabled && !!tax.gstin;
   const paid = payments.find((p) => p.status === "captured" || p.status === "refunded");
@@ -35,18 +57,23 @@ export default async function BillPage({ params }: { params: Promise<{ token: st
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 text-sm sm:px-6 print:max-w-none print:p-0">
       <div className="no-print mb-6 flex items-center justify-between">
-        <Link href={`/order/${order.publicToken}`} className="text-berry hover:underline">Back to order</Link>
+        {demo ? <span className="text-muted">Sample only · <Link className="text-berry underline" href={demoGst ? "/bill/sample" : "/bill/sample-gst"}>{demoGst ? "View without GST" : "View with GST"}</Link></span> : <Link href={`/order/${order.publicToken}`} className="text-berry hover:underline">Back to order</Link>}
         <PrintButton />
       </div>
 
-      <article className="overflow-hidden rounded-2xl border border-line bg-white shadow-[var(--shadow-card)] print:rounded-none print:border-0 print:shadow-none" style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
-        <header className="flex flex-wrap items-center justify-between gap-4 bg-berry px-6 py-5 text-cream sm:px-8">
+      <article className="relative rounded-t-2xl border border-line border-b-0 bg-white shadow-[var(--shadow-card)] print:rounded-none print:border-0 print:shadow-none" style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-t-2xl bg-berry px-6 py-7 text-cream sm:px-8">
           <Image src="/brand/wordmark-cream.png" alt="Seiketsu" width={126} height={20} className="h-7 w-auto" priority />
           <div className="text-right">
-            <p className="text-lg font-semibold tracking-wide">{isTaxInvoice ? "Tax invoice" : "Bill of sale"}</p>
+            <p className="font-display text-2xl tracking-wide">{isTaxInvoice ? "Tax invoice" : "Bill of sale"}</p>
             <p className="tabular text-cream/90">{order.invoiceNumber}</p>
           </div>
         </header>
+
+        <div aria-hidden="true" className="relative mx-3 border-t-2 border-dashed border-line">
+          <span className="absolute -left-6 -top-3 size-6 rounded-full bg-paper print:bg-white" />
+          <span className="absolute -right-6 -top-3 size-6 rounded-full bg-paper print:bg-white" />
+        </div>
 
         <div className="grid gap-6 px-6 py-6 sm:grid-cols-2 sm:px-8">
           <section>
@@ -80,7 +107,7 @@ export default async function BillPage({ params }: { params: Promise<{ token: st
         </dl>
 
         <div className="px-6 pt-6 sm:px-8">
-          <table className="w-full">
+          <table className="w-full text-xs sm:text-sm">
             <thead>
               <tr className="border-b-2 border-ink text-left text-xs text-muted">
                 <th className="w-8 py-2 font-medium">#</th>
@@ -112,6 +139,11 @@ export default async function BillPage({ params }: { params: Promise<{ token: st
 
         <div className="grid gap-6 px-6 py-6 sm:grid-cols-[1fr_minmax(0,18rem)] sm:px-8">
           <div className="self-end">
+            {paidLabel === "Paid" && (
+              <span className="mb-4 inline-block -rotate-6 rounded-sm border-2 border-double border-berry/70 px-3 py-1 text-xs font-bold uppercase tracking-[0.22em] text-berry">
+                Paid
+              </span>
+            )}
             <p className="text-xs text-muted">Amount in words</p>
             <p className="font-medium text-ink">{rupeesInWords(order.totalPaise)}</p>
           </div>
@@ -125,7 +157,7 @@ export default async function BillPage({ params }: { params: Promise<{ token: st
                 <div className="flex justify-between text-ink/80"><dt>SGST {halfRate}%{tax.inclusive ? " (incl.)" : ""}</dt><dd>{formatINR(Math.ceil(order.taxPaise / 2))}</dd></div>
               </>
             )}
-            <div className="flex justify-between border-t border-ink/20 pt-2 text-lg font-semibold text-berry"><dt>Total</dt><dd>{formatINR(order.totalPaise)}</dd></div>
+            <div className="flex justify-between mt-2 rounded-lg bg-berry px-3 py-2 text-lg font-semibold text-cream"><dt>Grand total</dt><dd>{formatINR(order.totalPaise)}</dd></div>
           </dl>
         </div>
 
@@ -141,6 +173,9 @@ export default async function BillPage({ params }: { params: Promise<{ token: st
             <span>{site}{store.instagram ? `  ·  @${store.instagram}` : ""}</span>
           </p>
         </footer>
+        <div aria-hidden="true" className="absolute inset-x-0 top-full h-2 bg-paper" style={{
+          clipPath: "polygon(0 0, 100% 0, 100% 100%, 97.5% 0, 95% 100%, 92.5% 0, 90% 100%, 87.5% 0, 85% 100%, 82.5% 0, 80% 100%, 77.5% 0, 75% 100%, 72.5% 0, 70% 100%, 67.5% 0, 65% 100%, 62.5% 0, 60% 100%, 57.5% 0, 55% 100%, 52.5% 0, 50% 100%, 47.5% 0, 45% 100%, 42.5% 0, 40% 100%, 37.5% 0, 35% 100%, 32.5% 0, 30% 100%, 27.5% 0, 25% 100%, 22.5% 0, 20% 100%, 17.5% 0, 15% 100%, 12.5% 0, 10% 100%, 7.5% 0, 5% 100%, 2.5% 0, 0 100%)",
+        }} />
       </article>
     </div>
   );

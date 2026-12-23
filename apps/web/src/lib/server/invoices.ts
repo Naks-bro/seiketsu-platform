@@ -5,6 +5,8 @@ import { getDb, invoiceCounters, invoices, orders, type Db, type InvoiceLine, ty
 import { financialYear, formatInvoiceNumber } from "@seiketsu/core/messaging";
 import { counterKey, creditFor, SERIES, type Amounts, type InvoiceKind } from "@seiketsu/core/invoices";
 
+import { isDemoOutlet } from "./demo-mode";
+
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Next number in a series for the financial year; the counter row lock keeps numbers gap-free. */
@@ -19,7 +21,9 @@ export async function nextNumber(tx: Tx, prefix: string, at: Date) {
   return formatInvoiceNumber(prefix, fy, c.last);
 }
 
-export const nextInvoiceNumber = (tx: Tx, at: Date) => nextNumber(tx, SERIES.invoice, at);
+/** Demo bills use their own series, so the café's real numbering stays gap-free. */
+export const DEMO_SERIES = "DM";
+export const nextInvoiceNumber = async (tx: Tx, at: Date, outletId: string) => nextNumber(tx, (await isDemoOutlet(outletId, tx)) ? DEMO_SERIES : SERIES.invoice, at);
 
 type Party = { name: string; phone: string | null; email: string | null; address: string | null };
 type Issuer = { name: string; addressLines: string[]; phone: string | null };
@@ -43,7 +47,7 @@ export async function issueInvoice(
     paymentMethod?: string | null;
   },
 ) {
-  const number = await nextNumber(tx, args.kind === "credit_note" ? SERIES.credit : SERIES.invoice, args.at);
+  const number = await nextNumber(tx, (await isDemoOutlet(args.outletId, tx)) ? DEMO_SERIES : args.kind === "credit_note" ? SERIES.credit : SERIES.invoice, args.at);
   const [row] = await tx
     .insert(invoices)
     .values({

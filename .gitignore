@@ -9,7 +9,7 @@ node_modules
 coverage
 playwright-report
 test-results
-demo/
+/demo/
 .netlify
 next-env.d.ts
 

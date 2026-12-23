@@ -1,4 +1,5 @@
 import "server-only";
+import { isDemoOutlet } from "./demo-mode";
 import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { getDb, invoices, storeSettings, subscriptionPayments, subscriptionPlans, subscriptions, type Db, type TaxSnapshot } from "@seiketsu/db";
 import { canRenew, creditFor, priceWithTax, renewCycle } from "@seiketsu/core/invoices";
@@ -54,6 +55,7 @@ export async function startSubscriptionPayment(token: string): Promise<PaymentPa
   const db = await getDb();
   const [found] = await db.select().from(subscriptions).where(eq(subscriptions.publicToken, token));
   if (!found) throw new OrderError("Subscription not found.", 404);
+  if (await isDemoOutlet(found.outletId)) throw new OrderError("This is a sample subscription. It can't be paid.", 409);
   const kind = nextPaymentKind(found);
   if (!kind) throw new OrderError("There is nothing to pay on this subscription right now.", 409);
   const tax = await taxFor(found.outletId);

@@ -8,7 +8,8 @@ import { withBotDefaults, WA_LIMITS, type WaBotContent } from "@seiketsu/core/wa
 import { templateComponents, templateProblems, type TemplateDraft } from "@seiketsu/core/wa-template";
 import { can, requireStaff } from "@/lib/server/auth";
 import { audit } from "@/lib/server/audit";
-import { DeskError, markRead, waOutletId, setConversationStatus, staffReply, staffTemplate } from "@/lib/server/wa-desk";
+import { isDemoOutlet } from "@/lib/server/demo-mode";
+import { DeskError, deskOutletId, markRead, setConversationStatus, staffReply, staffTemplate } from "@/lib/server/wa-desk";
 import { createTemplate, deleteTemplate, MetaError } from "@/lib/server/wa-meta";
 
 export type DeskResult = { ok: true; message?: string } | { ok: false; error: string; problems?: Record<string, string> };
@@ -37,7 +38,7 @@ const id = z.string().uuid();
 export async function replyAction(conversationId: string, text: string): Promise<DeskResult> {
   try {
     const staff = await agent();
-    await staffReply(id.parse(conversationId), (await waOutletId()), staff.id, String(text));
+    await staffReply(id.parse(conversationId), (await deskOutletId(staff.outletId)), staff.id, String(text));
     revalidatePath("/admin/whatsapp");
     return { ok: true };
   } catch (e) {
@@ -50,7 +51,7 @@ export async function sendTemplateAction(conversationId: string, templateName: s
     const staff = await agent();
     await staffTemplate({
       conversationId: id.parse(conversationId),
-      outletId: (await waOutletId()),
+      outletId: (await deskOutletId(staff.outletId)),
       staffId: staff.id,
       templateName: z.string().regex(/^[a-z0-9_]{1,512}$/).parse(templateName),
       bodyValues: z.array(z.string().max(300)).max(20).parse(values),
@@ -64,8 +65,8 @@ export async function sendTemplateAction(conversationId: string, templateName: s
 
 export async function setStatusAction(conversationId: string, status: "bot" | "open" | "resolved"): Promise<DeskResult> {
   try {
-    await agent();
-    await setConversationStatus(id.parse(conversationId), (await waOutletId()), z.enum(["bot", "open", "resolved"]).parse(status));
+    const staff = await agent();
+    await setConversationStatus(id.parse(conversationId), (await deskOutletId(staff.outletId)), z.enum(["bot", "open", "resolved"]).parse(status));
     revalidatePath("/admin/whatsapp");
     return { ok: true };
   } catch (e) {
@@ -76,7 +77,7 @@ export async function setStatusAction(conversationId: string, status: "bot" | "o
 export async function markReadAction(conversationId: string): Promise<void> {
   const staff = await agent().catch(() => null);
   if (!staff || !id.safeParse(conversationId).success) return;
-  await markRead(conversationId, (await waOutletId()));
+  await markRead(conversationId, (await deskOutletId(staff.outletId)));
 }
 
 // ── Bot & replies ──────────────────────────────────────────────────
@@ -96,8 +97,8 @@ export async function saveBotAction(input: WaBotContent): Promise<DeskResult> {
       .parse(input);
     const content = withBotDefaults(raw);
     const db = await getDb();
-    await db.update(storeSettings).set({ whatsappBot: content }).where(eq(storeSettings.outletId, (await waOutletId())));
-    await audit(db, { actorId: staff.id, outletId: (await waOutletId()), action: "whatsapp.bot", entity: "store_settings", entityId: (await waOutletId()) });
+    await db.update(storeSettings).set({ whatsappBot: content }).where(eq(storeSettings.outletId, (await deskOutletId(staff.outletId))));
+    await audit(db, { actorId: staff.id, outletId: (await deskOutletId(staff.outletId)), action: "whatsapp.bot", entity: "store_settings", entityId: (await deskOutletId(staff.outletId)) });
     revalidatePath("/admin/whatsapp", "layout");
     return { ok: true, message: "Saved. New chats get this straight away." };
   } catch (e) {
@@ -110,11 +111,12 @@ export async function saveBotAction(input: WaBotContent): Promise<DeskResult> {
 export async function createTemplateAction(d: TemplateDraft): Promise<DeskResult> {
   try {
     const staff = await owner();
+    if (await isDemoOutlet(staff.outletId)) throw new DeskError("Leave the demo to change real WhatsApp templates.");
     const problems = templateProblems(d);
     if (Object.keys(problems).length) return { ok: false, error: "Fix the highlighted fields.", problems };
     const r = await createTemplate({ name: d.name, category: d.category, language: d.language || "en", components: templateComponents(d) });
     const db = await getDb();
-    await audit(db, { actorId: staff.id, outletId: (await waOutletId()), action: "whatsapp.template.create", entity: "whatsapp_template", entityId: d.name, data: { category: r.category } });
+    await audit(db, { actorId: staff.id, outletId: (await deskOutletId(staff.outletId)), action: "whatsapp.template.create", entity: "whatsapp_template", entityId: d.name, data: { category: r.category } });
     revalidatePath("/admin/whatsapp/templates");
     return { ok: true, message: r.status === "APPROVED" ? "Approved by Meta. You can send it now." : "Sent to Meta for review. Approval usually takes a few minutes." };
   } catch (e) {
@@ -125,9 +127,10 @@ export async function createTemplateAction(d: TemplateDraft): Promise<DeskResult
 export async function deleteTemplateAction(name: string): Promise<DeskResult> {
   try {
     const staff = await owner();
+    if (await isDemoOutlet(staff.outletId)) throw new DeskError("Leave the demo to change real WhatsApp templates.");
     await deleteTemplate(z.string().regex(/^[a-z0-9_]{1,512}$/).parse(name));
     const db = await getDb();
-    await audit(db, { actorId: staff.id, outletId: (await waOutletId()), action: "whatsapp.template.delete", entity: "whatsapp_template", entityId: name });
+    await audit(db, { actorId: staff.id, outletId: (await deskOutletId(staff.outletId)), action: "whatsapp.template.delete", entity: "whatsapp_template", entityId: name });
     revalidatePath("/admin/whatsapp/templates");
     return { ok: true, message: "Template deleted." };
   } catch (e) {

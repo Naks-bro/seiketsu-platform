@@ -11,6 +11,7 @@ import { env } from "./env";
 import { getMessagingSettings } from "./messaging/send";
 import { sendTemplate, sendText, templatesCached } from "./wa-meta";
 import { publish, topics } from "./realtime";
+import { isDemoOutlet } from "./demo-mode";
 
 /**
  * WhatsApp customer care: every chat is kept as a conversation with its messages, so staff can read and answer
@@ -33,6 +34,9 @@ export async function waOutletId(): Promise<string> {
   waOutlet = o.id;
   return waOutlet;
 }
+
+/** The chats a staff member sees: the demo has its own, everyone else shares the real number's. */
+export const deskOutletId = async (staffOutletId: string) => ((await isDemoOutlet(staffOutletId)) ? staffOutletId : waOutletId());
 
 const preview = (s: string) => (s.length > 120 ? `${s.slice(0, 117)}…` : s);
 
@@ -101,11 +105,13 @@ export type Outbound = {
   status: "queued" | "sent" | "failed";
   error?: string | null;
   payload?: Record<string, unknown> | null;
+  /** only for the demo's own chats */
+  outletId?: string;
 };
 
 /** Adds a message we sent (bot, staff or system) to the customer's conversation. */
 export async function recordOutbound(o: Outbound) {
-  const outletId = await waOutletId();
+  const outletId = o.outletId ?? (await waOutletId());
   const db = await getDb();
   const c = await conversationFor(outletId, o.phone);
   await db
@@ -139,6 +145,11 @@ export async function staffReply(conversationId: string, outletId: string, staff
   const [c] = await db.select().from(waConversations).where(and(eq(waConversations.id, conversationId), eq(waConversations.outletId, outletId)));
   if (!c) throw new DeskError("Conversation not found.");
   if (!windowOpenUntil(c)) throw new DeskError("The free 24-hour reply window has closed. Send a template instead.");
+  if (await isDemoOutlet(outletId)) {
+    await recordOutbound({ phone: c.phone, body, sentBy: "staff", staffId, status: "sent", outletId });
+    await db.update(waConversations).set({ status: "open", needsHuman: false, unread: 0 }).where(eq(waConversations.id, c.id));
+    return;
+  }
   if (!(await reserveWhatsAppServiceReply())) throw new DeskError("Monthly WhatsApp service reply allowance reached.");
   let waMessageId: string | null = null;
   let error: string | null = null;
@@ -253,6 +264,7 @@ export async function staffTemplate(a: { conversationId: string; outletId: strin
   const db = await getDb();
   const [c] = await db.select().from(waConversations).where(and(eq(waConversations.id, a.conversationId), eq(waConversations.outletId, a.outletId)));
   if (!c) throw new DeskError("Conversation not found.");
+  if (await isDemoOutlet(a.outletId)) throw new DeskError("Templates are not sent from the demo.");
   const t = (await templatesCached()).find((x) => x.name === a.templateName && x.status === "APPROVED");
   if (!t) throw new DeskError("That template isn't approved by Meta yet.");
   const bodyText = t.components.find((x) => x.type === "BODY")?.text ?? "";

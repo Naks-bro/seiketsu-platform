@@ -5,7 +5,7 @@ import { placeholderCount } from "@seiketsu/core/wa-template";
 import { can, requirePage } from "@/lib/server/auth";
 import { env } from "@/lib/server/env";
 import { formatINR } from "@/lib/format";
-import { getThread, inboxCounts, listConversations, windowOpenUntil, type InboxFilter, waOutletId } from "@/lib/server/wa-desk";
+import { getThread, inboxCounts, listConversations, windowOpenUntil, type InboxFilter, deskOutletId } from "@/lib/server/wa-desk";
 import { getBotContent } from "@/lib/server/whatsapp-inbox";
 import { templatesCached } from "@/lib/server/wa-meta";
 import { PageHeader } from "@/components/admin/ui";
@@ -43,7 +43,7 @@ const renderedAt = () => Date.now();
 export default async function WhatsAppInboxPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const staff = await requirePage(can.whatsapp);
   // Chats belong to the outlet that owns the WhatsApp number, whichever outlet this person is working in.
-  const outletId = await waOutletId();
+  const outletId = await deskOutletId(staff.outletId);
   const sp = await searchParams;
   const counts = await inboxCounts(outletId);
   const filter: InboxFilter = FILTERS.some((f) => f.key === sp.f) ? (sp.f as InboxFilter) : counts.needs > 0 ? "needs" : "all";

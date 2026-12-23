@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Outlets" };
 export default async function OutletsPage() {
   const staff = await requirePage(can.manageStaff);
   const own = new Set((await staffOutlets(staff.id)).filter((o) => o.role === "owner").map((o) => o.id));
-  const list = (await allOutlets()).filter((o) => own.has(o.id));
+  const list = (await allOutlets()).filter((o) => own.has(o.id) && !o.isDemo);
 
   return (
     <div className="space-y-8">

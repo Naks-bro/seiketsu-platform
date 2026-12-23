@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { addons, getDb, menuItems } from "@seiketsu/db";
 import { ADDON_ICONS } from "@seiketsu/core/extras";
+import { isDemoOutlet } from "@/lib/server/demo-mode";
 import { can, requireStaff } from "@/lib/server/auth";
 import { audit } from "@/lib/server/audit";
 import { saveMenuItem } from "@/lib/server/menu-admin";
@@ -38,6 +39,7 @@ function fieldName(path: PropertyKey[]) {
 export async function saveMenuItemAction(payload: unknown): Promise<MenuSaveResult> {
   const staff = await requireStaff();
   if (!can.manageMenu(staff)) return { error: "You do not have permission to edit the menu." };
+  if (await isDemoOutlet(staff.outletId)) return { error: "In the demo you can only mark dishes sold out. Dish details are shared with the real menu." };
   try {
     const id = await saveMenuItem(payload, staff.outletId);
     const db = await getDb();
@@ -61,6 +63,7 @@ export async function saveMenuItemAction(payload: unknown): Promise<MenuSaveResu
 export async function archiveMenuItemAction(itemId: string): Promise<MenuSaveResult> {
   const staff = await requireStaff();
   if (!can.manageMenu(staff)) return { error: "You do not have permission to edit the menu." };
+  if (await isDemoOutlet(staff.outletId)) return { error: "In the demo you can only mark dishes sold out. Dish details are shared with the real menu." };
   if (!z.string().uuid().safeParse(itemId).success) return { error: "Dish not found." };
   const db = await getDb();
   await db.update(menuItems).set({ deletedAt: new Date() }).where(eq(menuItems.id, itemId));
@@ -79,6 +82,7 @@ const addonInput = z.object({
 export async function saveAddonAction(_prev: { error?: string; ok?: string } | undefined, form: FormData) {
   const staff = await requireStaff();
   if (!can.manageMenu(staff)) return { error: "You do not have permission to edit the menu." };
+  if (await isDemoOutlet(staff.outletId)) return { error: "In the demo you can only mark dishes sold out. Dish details are shared with the real menu." };
   const parsed = addonInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const db = await getDb();

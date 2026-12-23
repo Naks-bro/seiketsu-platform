@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { and, asc, eq } from "drizzle-orm";
 import { getDb, outletMenuItems, outlets, staffRoles, storeSettings } from "@seiketsu/db";
 import { env } from "./env";
+import { isDemoOutlet } from "./demo-mode";
 
 export const OUTLET_COOKIE = "seiketsu_outlet";
 export const ADMIN_OUTLET_COOKIE = "seiketsu_admin_outlet";
@@ -74,6 +75,7 @@ export class OutletError extends Error {}
  */
 export async function createOutlet(fromOutletId: string, f: OutletFields, ownerId: string) {
   const db = await getDb();
+  if (await isDemoOutlet(fromOutletId)) throw new OutletError("Leave the demo before opening a real outlet.");
   return db.transaction(async (tx) => {
     const [clash] = await tx.select({ id: outlets.id }).from(outlets).where(eq(outlets.slug, f.slug));
     if (clash) throw new OutletError("Another outlet already uses that short name.");
@@ -98,6 +100,7 @@ export async function createOutlet(fromOutletId: string, f: OutletFields, ownerI
 
 export async function updateOutlet(id: string, f: Omit<OutletFields, "slug"> & { isActive: boolean }) {
   const db = await getDb();
+  if (await isDemoOutlet(id)) throw new OutletError("The demo can't be shown on the website.");
   if (!f.isActive) {
     const [o] = await db.select({ slug: outlets.slug }).from(outlets).where(eq(outlets.id, id));
     if (o?.slug === env.outletSlug) throw new OutletError("The main outlet can’t be hidden. It is where the website starts.");

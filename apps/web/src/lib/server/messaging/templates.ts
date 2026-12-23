@@ -13,7 +13,8 @@ export type TemplateKind =
   | "order_completed"
   | "order_cancelled"
   | "order_refunded"
-  | "staff_alert";
+  | "staff_alert"
+  | "team_update";
 
 type Template = {
   category: MessageCategory;
@@ -75,6 +76,13 @@ export const TEMPLATES: Record<TemplateKind, Template> = {
     category: "utility",
     vars: ["message"],
     text: (v) => `Seiketsu alert: ${v.message}`,
+    sms: false,
+  },
+  // Email only. On WhatsApp the team gets free text (lib/server/team.ts), so there is no Meta template to approve.
+  team_update: {
+    category: "utility",
+    vars: ["message"],
+    text: (v) => v.message,
     sms: false,
   },
 };

@@ -36,6 +36,8 @@ import { gateway, type GatewayPayment } from "./gateway";
 import { publish, topics } from "./realtime";
 import { audit } from "./audit";
 import { runAfter } from "./after";
+import { teamOrderUpdate } from "./team";
+import { isDemoOutlet } from "./demo-mode";
 import { notifyCustomer } from "./notify-customer";
 import { rateLimit } from "./rate-limit";
 import { deductStockSafely, returnStockForOrder } from "./inventory";
@@ -64,6 +66,7 @@ async function notify(
   ]);
   // WhatsApp/SMS goes out after the response so a slow provider never delays checkout or the kitchen.
   if (customerEvent) runAfter(() => notifyCustomer(order.id, customerEvent, extra));
+  runAfter(() => teamOrderUpdate(order.id, customerEvent === "refunded" ? "refunded" : order.status, extra));
 }
 
 
@@ -439,7 +442,7 @@ export async function markPaymentCaptured(args: {
 
     const releasedDiscount = !!o.rewardsReleasedAt && o.discountPaise > 0;
     if (releasedDiscount) {
-      const [u] = await tx.update(orders).set({ status: "rejected", paymentState: "paid", placedAt: new Date(), statusReason: "Payment arrived after the discount reservation expired. Refund required.", invoiceNumber: o.invoiceNumber ?? await nextInvoiceNumber(tx, new Date()) }).where(eq(orders.id, o.id)).returning();
+      const [u] = await tx.update(orders).set({ status: "rejected", paymentState: "paid", placedAt: new Date(), statusReason: "Payment arrived after the discount reservation expired. Refund required.", invoiceNumber: o.invoiceNumber ?? await nextInvoiceNumber(tx, new Date(), o.outletId) }).where(eq(orders.id, o.id)).returning();
       await tx.insert(orderEvents).values({ orderId: o.id, fromStatus: o.status, toStatus: "rejected", actorType: "system", note: u.statusReason });
       return { order: u, changed: true };
     }
@@ -447,7 +450,7 @@ export async function markPaymentCaptured(args: {
       await settleLoyaltyIn(tx, o);
       const [u] = await tx
         .update(orders)
-        .set({ status: "placed", paymentState: "paid", placedAt: new Date(), invoiceNumber: o.invoiceNumber ?? (await nextInvoiceNumber(tx, new Date())) })
+        .set({ status: "placed", paymentState: "paid", placedAt: new Date(), invoiceNumber: o.invoiceNumber ?? (await nextInvoiceNumber(tx, new Date(), o.outletId)) })
         .where(eq(orders.id, o.id))
         .returning();
       await tx.insert(orderEvents).values({
@@ -639,7 +642,7 @@ export async function refundOrder(args: { orderId: string; staffId: string | nul
   });
   let result;
   try {
-    result = intent.p.provider === "razorpay"
+    result = intent.p.provider === "razorpay" && !(await isDemoOutlet(args.outletId))
       ? await gateway().refund(intent.p.razorpayPaymentId!, intent.r.amountPaise, { order_number: intent.o.orderNumber, reason: args.reason.slice(0, 200), refund_intent: intent.r.id })
       : { id: `manual_${intent.r.id}`, status: "processed" };
   } catch (err) {
@@ -742,9 +745,11 @@ export async function createPosOrder(raw: unknown, staff: { id: string; outletId
   const settings = await db.query.storeSettings.findFirst({ where: (s, { eq }) => eq(s.outletId, staff.outletId) });
   const phone = input.phone || "";
   const name = input.customerName || "Walk-in";
+  const demo = await isDemoOutlet(staff.outletId);
 
   const order = await db.transaction(async (tx) => {
-    const customerId = phone
+    // Customers are shared by every outlet, so a demo sale never adds one.
+    const customerId = phone && !demo
       ? (
           await tx
             .insert(customers)
@@ -758,6 +763,7 @@ export async function createPosOrder(raw: unknown, staff: { id: string; outletId
       .insert(orders)
       .values({
         outletId: staff.outletId,
+        ...(demo ? { orderNumber: `DEMO-C-${newToken().slice(0, 6)}` } : {}),
         publicToken: newToken(),
         customerId,
         customerName: name,
@@ -776,7 +782,7 @@ export async function createPosOrder(raw: unknown, staff: { id: string; outletId
         taxSnapshot: { ...store.pricing.tax, gstin: settings?.gstin ?? null },
         issuerSnapshot: { name: store.name, addressLines: store.addressLines, phone: store.phone, instagram: store.instagram },
         placedAt: now,
-        invoiceNumber: await nextInvoiceNumber(tx, now),
+        invoiceNumber: await nextInvoiceNumber(tx, now, staff.outletId),
       })
       .returning();
     for (const [i, l] of lines.entries()) {

@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
-import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { getDb, messageLog, orders, payments } from "@seiketsu/db";
 import { maskPhone, milliPaiseToPaise } from "@seiketsu/core/messaging";
 import { can, requireStaff } from "@/lib/server/auth";
+import { isDemoOutlet } from "@/lib/server/demo-mode";
 import { env } from "@/lib/server/env";
 import { budgetState, daysAgo, getMessagingSettings, istDayStart, istMonthStart } from "@/lib/server/messaging/send";
 import { TEMPLATES, type TemplateKind } from "@/lib/server/messaging/templates";
 import { formatDateTime, formatINR } from "@/lib/format";
 import { MessagingForm } from "./messaging-form";
+import { WhatsAppOrderInbox } from "./whatsapp-order-inbox";
 
 export const metadata: Metadata = { title: "Messages & costs" };
 
@@ -41,6 +43,9 @@ export default async function MessagesPage() {
   const day = istDayStart();
   const month = istMonthStart();
   const week = daysAgo(7);
+  // Login codes belong to no outlet; everything else shows only where it was sent from. The demo never shows real numbers.
+  const own = eq(messageLog.outletId, staff.outletId);
+  const mine = (await isDemoOutlet(staff.outletId)) ? own : or(isNull(messageLog.outletId), own);
 
   const [budget, byChannel, weekStats, recent, rzp, placed] = await Promise.all([
     budgetState(settings),
@@ -62,8 +67,8 @@ export default async function MessagesPage() {
         otpToday: sql<number>`count(*) filter (where ${messageLog.kind} = 'otp' and ${messageLog.createdAt} >= ${day.toISOString()})::int`,
       })
       .from(messageLog)
-      .where(gte(messageLog.createdAt, week)),
-    db.select().from(messageLog).orderBy(desc(messageLog.createdAt)).limit(40),
+      .where(and(gte(messageLog.createdAt, week), mine)),
+    db.select().from(messageLog).where(mine).orderBy(desc(messageLog.createdAt)).limit(40),
     db
       .select({
         fee: sql<number>`coalesce(sum(${payments.feePaise}), 0)::int`,
@@ -88,9 +93,9 @@ export default async function MessagesPage() {
   const rzpFees = Number(r?.fee ?? 0) + Number(r?.tax ?? 0);
   const ch = (c: string) => byChannel.find((b) => b.channel === c);
 
-  const kinds = Object.keys(TEMPLATES) as TemplateKind[];
+  const kinds = (Object.keys(TEMPLATES) as TemplateKind[]).filter((k) => k !== "team_update");
   const modeLabel = {
-    live: "Live: WhatsApp via Meta",
+    live: [env.messaging.meta && "WhatsApp via Meta", env.messaging.smtp && `email from ${env.messaging.smtp.user}`].filter(Boolean).join(", ").replace(/^/, "Live: "),
     log: "Dev log only — nothing is really sent",
     disabled: "Off — WhatsApp is not set up",
   }[env.messaging.mode];
@@ -104,6 +109,8 @@ export default async function MessagesPage() {
         </div>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${env.messaging.mode === "live" ? "bg-veg/15 text-veg" : "bg-butter"}`}>{modeLabel}</span>
       </div>
+
+      {can.messaging(staff) && <WhatsAppOrderInbox outletId={staff.outletId} />}
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Spend today" value={inr2(budget.dayPaise)} sub={settings.dailyBudgetPaise ? `of ${formatINR(settings.dailyBudgetPaise)} budget` : "No daily budget"} tone={budget.dayLevel} />
