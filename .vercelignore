@@ -7,5 +7,5 @@ node_modules
 **/node_modules
 **/.next
 audit
-demo
+/demo
 .github
